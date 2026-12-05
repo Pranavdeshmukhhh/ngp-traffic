@@ -74,7 +74,7 @@ jobs:
       - name: Seed dummy .env to verify .dockerignore secret isolation
         run: |
           printf 'TOMTOM_API_KEY=ci-dummy-secret\nALLOWED_ORIGIN=http://localhost:3000\n' > .env
-      - uses: docker/build-push-action@v6
+      - uses: docker/build-push-action@v7
         with:
           context: .
           push: false
