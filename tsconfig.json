@@ -7,15 +7,19 @@
     "module": "CommonJS",
     "resolveJsonModule": true,
     "skipLibCheck": true,
-    "strict": false,
-    "noImplicitAny": false
+    "strict": true,
+    "noImplicitAny": true,
+    "strictNullChecks": true
   },
   "include": [
     "server.js",
     "src/**/*.js",
     "scripts/**/*.js",
     "test/**/*.js",
-    "public/js/tile-fallback.js"
+    "benchmarks/**/*.js",
+    "playwright.config.js",
+    "public/js/**/*.js",
+    "public/js/types.d.ts"
   ],
   "exclude": [
     "node_modules"

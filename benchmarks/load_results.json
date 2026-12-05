@@ -1,0 +1,204 @@
+{
+  "generatedAt": "2026-12-05T05:18:19.175Z",
+  "durationSecPerRun": 10,
+  "environment": {
+    "nodeVersion": "v24.19.0",
+    "cpuModel": "Intel(R) Core(TM) Ultra 5 125H",
+    "cpuCores": 18,
+    "platform": "win32",
+    "arch": "x64"
+  },
+  "peakRssMb": 201.7,
+  "searchCacheBenchmark": {
+    "cold": {
+      "hits": 0,
+      "misses": 200,
+      "hitRatio": 0
+    },
+    "warm100": {
+      "hits": 29583,
+      "misses": 1,
+      "hitRatio": 1
+    }
+  },
+  "runs": [
+    {
+      "name": "GET /api/state",
+      "path": "/api/state?city=nagpur",
+      "concurrency": 50,
+      "durationSec": 10.01,
+      "totalRequests": 15595,
+      "rps": 1557.3,
+      "latencyMs": {
+        "p50": 31.25,
+        "p95": 39.64,
+        "p99": 52.26
+      },
+      "statusCounts": {
+        "429": 0,
+        "2xx": 15595,
+        "5xx": 0,
+        "other": 0,
+        "errors": 0
+      },
+      "peakRssMb": 118.4
+    },
+    {
+      "name": "GET /api/state",
+      "path": "/api/state?city=nagpur",
+      "concurrency": 100,
+      "durationSec": 10.04,
+      "totalRequests": 14197,
+      "rps": 1414.1,
+      "latencyMs": {
+        "p50": 65.45,
+        "p95": 108.24,
+        "p99": 139.88
+      },
+      "statusCounts": {
+        "429": 0,
+        "2xx": 14197,
+        "5xx": 0,
+        "other": 0,
+        "errors": 0
+      },
+      "peakRssMb": 160
+    },
+    {
+      "name": "GET /api/cities",
+      "path": "/api/cities",
+      "concurrency": 50,
+      "durationSec": 10.01,
+      "totalRequests": 24491,
+      "rps": 2447,
+      "latencyMs": {
+        "p50": 18.06,
+        "p95": 33.1,
+        "p99": 44.08
+      },
+      "statusCounts": {
+        "429": 0,
+        "2xx": 24491,
+        "5xx": 0,
+        "other": 0,
+        "errors": 0
+      },
+      "peakRssMb": 193.4
+    },
+    {
+      "name": "GET /api/cities",
+      "path": "/api/cities",
+      "concurrency": 100,
+      "durationSec": 10.03,
+      "totalRequests": 29944,
+      "rps": 2986.5,
+      "latencyMs": {
+        "p50": 32.62,
+        "p95": 40.49,
+        "p99": 52.8
+      },
+      "statusCounts": {
+        "429": 0,
+        "2xx": 29944,
+        "5xx": 0,
+        "other": 0,
+        "errors": 0
+      },
+      "peakRssMb": 195.9
+    },
+    {
+      "name": "GET /api/search",
+      "path": "/api/search?q=sitabuldi&city=nagpur",
+      "concurrency": 50,
+      "durationSec": 10.01,
+      "totalRequests": 30231,
+      "rps": 3020.3,
+      "latencyMs": {
+        "p50": 16.03,
+        "p95": 21.35,
+        "p99": 25.56
+      },
+      "statusCounts": {
+        "429": 0,
+        "2xx": 30231,
+        "5xx": 0,
+        "other": 0,
+        "errors": 0
+      },
+      "peakRssMb": 196.4,
+      "lruStats": {
+        "hits": 30230,
+        "misses": 1,
+        "hitRatio": 1
+      }
+    },
+    {
+      "name": "GET /api/search",
+      "path": "/api/search?q=sitabuldi&city=nagpur",
+      "concurrency": 100,
+      "durationSec": 10.01,
+      "totalRequests": 29584,
+      "rps": 2954.2,
+      "latencyMs": {
+        "p50": 33.13,
+        "p95": 40.53,
+        "p99": 50.89
+      },
+      "statusCounts": {
+        "429": 0,
+        "2xx": 29584,
+        "5xx": 0,
+        "other": 0,
+        "errors": 0
+      },
+      "peakRssMb": 201.2,
+      "lruStats": {
+        "hits": 29583,
+        "misses": 1,
+        "hitRatio": 1
+      }
+    },
+    {
+      "name": "GET /health/ready",
+      "path": "/health/ready",
+      "concurrency": 50,
+      "durationSec": 10.01,
+      "totalRequests": 31812,
+      "rps": 3178.4,
+      "latencyMs": {
+        "p50": 15.24,
+        "p95": 20.39,
+        "p99": 24.26
+      },
+      "statusCounts": {
+        "429": 0,
+        "2xx": 31812,
+        "5xx": 0,
+        "other": 0,
+        "errors": 0
+      },
+      "peakRssMb": 201.7
+    },
+    {
+      "name": "GET /health/ready",
+      "path": "/health/ready",
+      "concurrency": 100,
+      "durationSec": 10.03,
+      "totalRequests": 31543,
+      "rps": 3145.2,
+      "latencyMs": {
+        "p50": 31.47,
+        "p95": 38.04,
+        "p99": 42.81
+      },
+      "statusCounts": {
+        "429": 0,
+        "2xx": 31543,
+        "5xx": 0,
+        "other": 0,
+        "errors": 0
+      },
+      "peakRssMb": 201.4
+    }
+  ]
+}

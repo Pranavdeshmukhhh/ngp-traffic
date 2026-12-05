@@ -690,6 +690,37 @@ body {
   background: var(--moderate-bg);
 }
 
+.alert-badge.stale,
+.alert-stale-badge {
+  color: var(--moderate);
+  background: var(--moderate-bg);
+  font-size: 10px;
+  font-weight: 600;
+  padding: 2px 6px;
+  border-radius: 999px;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+}
+
+.alert-card-badges {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.alert-card.stale {
+  border-style: dashed;
+  opacity: 0.92;
+}
+
+.alert-age {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+}
+}
+
 .alert-speed {
   font-size: 12px;
   font-weight: 500;

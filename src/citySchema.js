@@ -6,12 +6,20 @@ const CITY_SCHEMA_VERSION = 1;
 const CITY_ID_REGEX = /^[a-z][a-z0-9-]{1,31}$/;
 const MAX_SOURCE_URL_LENGTH = 300;
 const ALLOWED_SOURCE_URL_HOSTS = Object.freeze(
-  new Set(['openstreetmap.org', 'www.openstreetmap.org', 'en.wikipedia.org'])
+  new Set([
+    'openstreetmap.org',
+    'www.openstreetmap.org',
+    'en.wikipedia.org',
+    'data.gov.in',
+    'www.data.gov.in'
+  ])
 );
+const ALLOWED_SOURCE_DOMAIN_SUFFIXES = Object.freeze(['.gov.in', '.nic.in']);
 
 /**
- * Validate optional provenance URL (HTTPS only, allow-listed public hosts, no credentials).
- * @param {string} rawUrl
+ * Validate optional provenance URL (HTTPS only, allow-listed OSM/Wikipedia or authoritative
+ * `.gov.in`/`.nic.in` municipal/government hosts, no credentials).
+ * @param {unknown} rawUrl
  * @returns {boolean}
  */
 function isAllowedSourceUrl(rawUrl) {
@@ -20,11 +28,13 @@ function isAllowedSourceUrl(rawUrl) {
   }
   try {
     const parsed = new URL(rawUrl);
-    return (
-      parsed.protocol === 'https:' &&
-      parsed.username === '' &&
-      parsed.password === '' &&
-      ALLOWED_SOURCE_URL_HOSTS.has(parsed.hostname)
+    if (parsed.protocol !== 'https:' || parsed.username !== '' || parsed.password !== '') {
+      return false;
+    }
+    const host = parsed.hostname.toLowerCase();
+    if (ALLOWED_SOURCE_URL_HOSTS.has(host)) return true;
+    return ALLOWED_SOURCE_DOMAIN_SUFFIXES.some(
+      (suffix) => host.length > suffix.length && host.endsWith(suffix)
     );
   } catch (_) {
     return false;
@@ -152,8 +162,13 @@ const sourceUrlSchema = z
   .max(MAX_SOURCE_URL_LENGTH)
   .refine(
     isAllowedSourceUrl,
-    'sourceUrl must be an HTTPS URL on openstreetmap.org or en.wikipedia.org'
+    'sourceUrl must be an HTTPS URL on openstreetmap.org, en.wikipedia.org, or a .gov.in/.nic.in domain'
   );
+
+const retrievedAtSchema = z
+  .string()
+  .refine(isValidIsoDate, 'retrievedAt must be a valid YYYY-MM-DD date');
+const itemLicenseSchema = z.string().trim().min(2).max(120);
 
 const landmarkSchema = z
   .object({
@@ -162,7 +177,9 @@ const landmarkSchema = z
     name: z.string().trim().min(1).max(100).optional(),
     lat: latSchema,
     lng: lngSchema,
-    sourceUrl: sourceUrlSchema.optional()
+    sourceUrl: sourceUrlSchema.optional(),
+    retrievedAt: retrievedAtSchema.optional(),
+    license: itemLicenseSchema.optional()
   })
   .strict();
 
@@ -183,7 +200,9 @@ const junctionSchema = z
       ])
       .optional(),
     zone: z.string().trim().min(1).max(60).optional(),
-    sourceUrl: sourceUrlSchema.optional()
+    sourceUrl: sourceUrlSchema.optional(),
+    retrievedAt: retrievedAtSchema.optional(),
+    license: itemLicenseSchema.optional()
   })
   .strict();
 
@@ -193,7 +212,10 @@ const policeStationSchema = z
     name: z.string().trim().min(2).max(100),
     lat: latSchema,
     lng: lngSchema,
-    zone: z.string().trim().min(1).max(60).optional()
+    zone: z.string().trim().min(1).max(60).optional(),
+    sourceUrl: sourceUrlSchema.optional(),
+    retrievedAt: retrievedAtSchema.optional(),
+    license: itemLicenseSchema.optional()
   })
   .strict();
 

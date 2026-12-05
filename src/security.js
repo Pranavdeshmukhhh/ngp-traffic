@@ -1,8 +1,11 @@
 'use strict';
 
 const crypto = require('node:crypto');
+const fs = require('node:fs');
 const net = require('node:net');
+const path = require('node:path');
 const { z } = require('zod');
+const { nextUtcMidnightEpochSec } = require('./redisStore');
 
 const ALLOWED_UPSTREAM_HOSTS = new Set([
   'api.tomtom.com',
@@ -59,10 +62,25 @@ const envSchema = z.object({
       return hops;
     }),
   ALLOW_KEYLESS_START: z.string().optional().default(''),
-  FEATURE_WEATHER_RISK: z.string().optional().default('true'),
-  MAX_ACTIVE_CITIES: z.coerce.number().int().min(1).max(10).default(1),
+  REQUIRE_PERSISTENT_BUDGET: z.string().optional().default(''),
+  COLLECTOR_TOKEN: z.string().optional().default('').transform((v) => v.trim()),
   METRICS_TOKEN: z.string().optional().default('').transform((v) => v.trim()),
-  CITY: z.string().optional()
+  CITY: z.string().optional(),
+  BUDGET_STATE_FILE: z.string().optional().default('').transform((v) => v.trim()),
+  REDIS_URL: z
+    .string()
+    .optional()
+    .default('')
+    .transform((v) => v.trim())
+    .refine((v) => {
+      if (!v) return true;
+      try {
+        const parsed = new URL(v);
+        return parsed.protocol === 'redis:' || parsed.protocol === 'rediss:';
+      } catch (_) {
+        return false;
+      }
+    }, 'REDIS_URL must be a valid redis:// or rediss:// URL')
 });
 
 /**
@@ -110,10 +128,13 @@ function loadConfig(env = process.env) {
     dailyTomTomNonTileBudget: data.DAILY_TOMTOM_NON_TILE_BUDGET,
     dailyTomTomTileBudget: data.DAILY_TOMTOM_TILE_BUDGET,
     trustProxy: data.TRUST_PROXY,
-    featureWeatherRisk: data.FEATURE_WEATHER_RISK !== 'false' && data.FEATURE_WEATHER_RISK !== '0',
-    maxActiveCities: data.MAX_ACTIVE_CITIES,
+    requirePersistentBudget:
+      data.REQUIRE_PERSISTENT_BUDGET === 'true' || data.REQUIRE_PERSISTENT_BUDGET === '1',
+    collectorToken: data.COLLECTOR_TOKEN,
     metricsToken: data.METRICS_TOKEN,
-    city: data.CITY
+    city: data.CITY,
+    budgetStateFile: data.BUDGET_STATE_FILE,
+    redisUrl: data.REDIS_URL
   };
 }
 
@@ -137,7 +158,8 @@ const cityIdParamSchema = z
 
 const stateQuerySchema = z
   .object({
-    city: cityIdParamSchema.optional()
+    city: cityIdParamSchema.optional(),
+    collector: z.enum(['1', 'true']).optional()
   })
   .strict();
 
@@ -233,6 +255,28 @@ function normalizeIp(raw) {
 }
 
 /**
+ * Return true if `rawIp` is a loopback or RFC1918/ULA private network address.
+ * Used to restrict unauthenticated collector heartbeats when `COLLECTOR_TOKEN` is unset.
+ * @param {unknown} rawIp
+ */
+function isPrivateOrLoopbackIp(rawIp) {
+  const ip = normalizeIp(rawIp);
+  if (!ip) return false;
+  if (ip === '::1' || ip.startsWith('127.')) return true;
+  if (ip.startsWith('10.') || ip.startsWith('192.168.')) return true;
+  if (ip.startsWith('172.')) {
+    const secondOctet = Number(ip.split('.')[1]);
+    if (Number.isInteger(secondOctet) && secondOctet >= 16 && secondOctet <= 31) {
+      return true;
+    }
+  }
+  if (ip.startsWith('fc') || ip.startsWith('fd') || ip.startsWith('fe80:')) {
+    return true;
+  }
+  return false;
+}
+
+/**
  * Resolve the true client IP from socket peer address and X-Forwarded-For using
  * an explicit trusted-proxy hop count (0 = ignore forwarding headers).
  * Walks right-to-left so spoofed leftmost X-Forwarded-For values are ignored, and
@@ -283,22 +327,57 @@ function getClientIp(req, trustProxyHops = 0) {
 }
 
 /**
- * Fixed-window per-IP rate limiter middleware with bounded memory table.
- * @param {{ windowMs: number, max: number, name?: string, getTrustProxy?: () => number }} options
+ * Apply shared rate-limit headers and emit 429 when `count > max`.
+ * @param {{ count: number, retrySec: number, max: number, name: string, res: import('express').Response, next: import('express').NextFunction }} opts
  */
-function createRateLimiter({ windowMs, max, name = 'api', getTrustProxy = () => 0 }) {
+function applyRateLimitOutcome({ count, retrySec, max, name, res, next }) {
+  res.setHeader('X-RateLimit-Limit', String(max));
+  res.setHeader('X-RateLimit-Remaining', String(Math.max(0, max - count)));
+
+  if (count > max) {
+    res.setHeader('Retry-After', String(retrySec));
+    return res.status(429).json({
+      error: `Rate limit exceeded for ${name}`,
+      retryAfterSec: retrySec
+    });
+  }
+
+  return next();
+}
+
+/**
+ * Fixed-window per-IP rate limiter middleware with optional distributed Redis store
+ * and bounded in-memory fallback.
+ * @param {{
+ *   windowMs: number,
+ *   max: number,
+ *   name?: string,
+ *   getTrustProxy?: () => number,
+ *   redisStore?: import('./redisStore').RedisStore | null,
+ *   getRedisStore?: () => import('./redisStore').RedisStore | null
+ * }} options
+ */
+function createRateLimiter({
+  windowMs,
+  max,
+  name = 'api',
+  getTrustProxy = () => 0,
+  redisStore = null,
+  getRedisStore
+}) {
   /** @type {Map<string, { count: number, resetAt: number }>} */
   const buckets = new Map();
   const maxTrackedIps = 5000;
+  const resolveStore =
+    typeof getRedisStore === 'function' ? getRedisStore : () => redisStore;
 
   /**
-   * @param {import('express').Request} req
+   * @param {string} ip
    * @param {import('express').Response} res
    * @param {import('express').NextFunction} next
    */
-  function middleware(req, res, next) {
+  function runLocalLimit(ip, res, next) {
     const now = Date.now();
-    const ip = getClientIp(req, getTrustProxy());
     let bucket = buckets.get(ip);
 
     if (!bucket || bucket.resetAt <= now) {
@@ -311,19 +390,49 @@ function createRateLimiter({ windowMs, max, name = 'api', getTrustProxy = () => 
     }
 
     bucket.count += 1;
-    res.setHeader('X-RateLimit-Limit', String(max));
-    res.setHeader('X-RateLimit-Remaining', String(Math.max(0, max - bucket.count)));
+    const retrySec = Math.max(1, Math.ceil((bucket.resetAt - now) / 1000));
+    return applyRateLimitOutcome({
+      count: bucket.count,
+      retrySec,
+      max,
+      name,
+      res,
+      next
+    });
+  }
 
-    if (bucket.count > max) {
-      const retrySec = Math.max(1, Math.ceil((bucket.resetAt - now) / 1000));
-      res.setHeader('Retry-After', String(retrySec));
-      return res.status(429).json({
-        error: `Rate limit exceeded for ${name}`,
-        retryAfterSec: retrySec
-      });
+  /**
+   * @param {import('express').Request} req
+   * @param {import('express').Response} res
+   * @param {import('express').NextFunction} next
+   */
+  function middleware(req, res, next) {
+    const ip = getClientIp(req, getTrustProxy());
+    const activeStore = resolveStore();
+    if (!activeStore) {
+      return runLocalLimit(ip, res, next);
     }
 
-    return next();
+    activeStore
+      .consumeRateLimit(`ngp:rl:${name}:${ip}`, windowMs)
+      .then(({ count, ttlMs }) => {
+        const retrySec = Math.max(1, Math.ceil(ttlMs / 1000));
+        return applyRateLimitOutcome({ count, retrySec, max, name, res, next });
+      })
+      .catch((err) => {
+        const message = err instanceof Error ? err.message : String(err);
+        console.warn(
+          JSON.stringify({
+            level: 'warn',
+            component: 'RateLimiter',
+            event: 'redis_rate_limit_fallback',
+            bucket: name,
+            error: message
+          })
+        );
+        return runLocalLimit(ip, res, next);
+      });
+    return undefined;
   }
 
   middleware.reset = () => buckets.clear();
@@ -369,54 +478,252 @@ function createSocketIpLimiter({ maxPerIp, getTrustProxy = () => 0 }) {
 
 /**
  * Global daily upstream call budget tracker (UTC day rollover).
+ * Supports atomic distributed Redis quotas via Lua (`redisStore`) as well as
+ * atomic local JSON persistence (`stateFilePath`) for single-instance deployments.
  */
 class UpstreamBudget {
   /**
-   * @param {{ tomtomNonTileLimit: number, tomtomTileLimit: number }} limits
+   * @param {{
+   *   tomtomNonTileLimit: number,
+   *   tomtomTileLimit: number,
+   *   stateFilePath?: string | null,
+   *   redisStore?: import('./redisStore').RedisStore | null,
+   *   keyPrefix?: string,
+   *   requirePersistent?: boolean,
+   *   nowProvider?: () => Date
+   * }} limits
    */
-  constructor({ tomtomNonTileLimit, tomtomTileLimit }) {
+  constructor({
+    tomtomNonTileLimit,
+    tomtomTileLimit,
+    stateFilePath = null,
+    redisStore = null,
+    keyPrefix = 'ngp:budget',
+    requirePersistent = false,
+    nowProvider = () => new Date()
+  }) {
     this.tomtomNonTileLimit = tomtomNonTileLimit;
     this.tomtomTileLimit = tomtomTileLimit;
-    this.day = new Date().toISOString().slice(0, 10);
+    this.redisStore = redisStore || null;
+    this.keyPrefix =
+      typeof keyPrefix === 'string' && keyPrefix.trim() ? keyPrefix.trim() : 'ngp:budget';
+    this.stateFilePath =
+      !this.redisStore && typeof stateFilePath === 'string' && stateFilePath.trim()
+        ? stateFilePath.trim()
+        : null;
+    this.requirePersistent = Boolean(requirePersistent);
+    this._now = typeof nowProvider === 'function' ? nowProvider : () => new Date();
+    this.day = this._now().toISOString().slice(0, 10);
     this.counts = {
       tomtomNonTile: 0,
       tomtomTile: 0,
       openMeteo: 0
     };
+    this.persistenceDegraded = false;
+    /** @type {string | null} */
+    this.lastPersistenceError = null;
+
+    if (this.requirePersistent && !this.stateFilePath && !this.redisStore) {
+      this.persistenceDegraded = true;
+      this.lastPersistenceError =
+        'REQUIRE_PERSISTENT_BUDGET=true requires REDIS_URL or BUDGET_STATE_FILE';
+      throw new Error(this.lastPersistenceError);
+    }
+
+    if (!this.redisStore) {
+      this._loadFromDisk();
+      if (this.requirePersistent) {
+        this._persist();
+      }
+    }
   }
 
-  _rolloverIfNeeded(now = new Date()) {
+  /**
+   * @param {string} event
+   * @param {unknown} err
+   */
+  _logPersistenceError(event, err) {
+    const message = err instanceof Error ? err.message : String(err);
+    this.persistenceDegraded = true;
+    this.lastPersistenceError = message;
+    console.error(
+      JSON.stringify({
+        level: 'error',
+        component: 'UpstreamBudget',
+        event,
+        backend: this.redisStore ? 'redis' : 'file',
+        path: this.stateFilePath,
+        error: message
+      })
+    );
+  }
+
+  _loadFromDisk() {
+    if (!this.stateFilePath) return;
+    try {
+      if (!fs.existsSync(this.stateFilePath)) return;
+      const raw = JSON.parse(fs.readFileSync(this.stateFilePath, 'utf8'));
+      if (
+        !raw ||
+        typeof raw !== 'object' ||
+        Array.isArray(raw) ||
+        typeof raw.day !== 'string' ||
+        !raw.counts ||
+        typeof raw.counts !== 'object' ||
+        Array.isArray(raw.counts)
+      ) {
+        throw new Error('Corrupt budget state file schema');
+      }
+      if (raw.day !== this.day) return;
+      for (const key of /** @type {const} */ (['tomtomNonTile', 'tomtomTile', 'openMeteo'])) {
+        const val = Number(raw.counts[key]);
+        if (!Number.isInteger(val) || val < 0) {
+          throw new Error(`Invalid persisted counter "${key}"`);
+        }
+        this.counts[key] = val;
+      }
+      this.persistenceDegraded = false;
+      this.lastPersistenceError = null;
+    } catch (err) {
+      this._logPersistenceError('budget_load_failed', err);
+      if (this.requirePersistent) {
+        throw err;
+      }
+    }
+  }
+
+  _persist() {
+    if (this.redisStore || !this.stateFilePath) return;
+    const tmpPath = `${this.stateFilePath}.${process.pid}.${crypto.randomBytes(4).toString('hex')}.tmp`;
+    try {
+      fs.mkdirSync(path.dirname(this.stateFilePath), { recursive: true });
+      const payload = JSON.stringify({
+        day: this.day,
+        counts: { ...this.counts },
+        updatedAt: this._now().toISOString()
+      });
+      fs.writeFileSync(tmpPath, payload, 'utf8');
+      fs.renameSync(tmpPath, this.stateFilePath);
+      this.persistenceDegraded = false;
+      this.lastPersistenceError = null;
+    } catch (err) {
+      try {
+        if (fs.existsSync(tmpPath)) fs.unlinkSync(tmpPath);
+      } catch (_) {
+        // ignore cleanup error
+      }
+      this._logPersistenceError('budget_persist_failed', err);
+      if (this.requirePersistent) {
+        throw err;
+      }
+    }
+  }
+
+  _rolloverIfNeeded(now = this._now()) {
     const today = now.toISOString().slice(0, 10);
     if (today !== this.day) {
       this.day = today;
       this.counts = { tomtomNonTile: 0, tomtomTile: 0, openMeteo: 0 };
+      if (!this.redisStore) {
+        this._persist();
+      }
+    }
+  }
+
+  /**
+   * @param {'tomtomNonTile' | 'tomtomTile' | 'openMeteo'} kind
+   * @returns {number}
+   */
+  _limitForKind(kind) {
+    if (kind === 'tomtomNonTile') return this.tomtomNonTileLimit;
+    if (kind === 'tomtomTile') return this.tomtomTileLimit;
+    return -1;
+  }
+
+  /**
+   * @param {'tomtomNonTile' | 'tomtomTile' | 'openMeteo'} kind
+   * @param {number} [amount]
+   * @returns {{ allowed: 0 | 1, used: number, remaining: number }}
+   */
+  _tryConsumeLocalDetailed(kind, amount = 1) {
+    this._rolloverIfNeeded();
+    const limit = this._limitForKind(kind);
+    const current = this.counts[kind];
+    if (limit >= 0 && current + amount > limit) {
+      return {
+        allowed: 0,
+        used: current,
+        remaining: Math.max(0, limit - current)
+      };
+    }
+    this.counts[kind] = current + amount;
+    this._persist();
+    const used = this.counts[kind];
+    return {
+      allowed: 1,
+      used,
+      remaining: limit >= 0 ? Math.max(0, limit - used) : -1
+    };
+  }
+
+  /**
+   * Attempt to reserve `amount` upstream calls and return full quota telemetry.
+   * Uses an atomic Lua script when backed by Redis, failing closed if
+   * `requirePersistent` is true and Redis is unreachable.
+   * @param {'tomtomNonTile' | 'tomtomTile' | 'openMeteo'} kind
+   * @param {number} [amount]
+   * @returns {Promise<{ allowed: 0 | 1, used: number, remaining: number }>}
+   */
+  async tryConsumeDetailed(kind, amount = 1) {
+    if (!this.redisStore) {
+      return this._tryConsumeLocalDetailed(kind, amount);
+    }
+
+    const now = this._now();
+    this._rolloverIfNeeded(now);
+    const limit = this._limitForKind(kind);
+    const key = `${this.keyPrefix}:${this.day}:${kind}`;
+    const expireAt = nextUtcMidnightEpochSec(now);
+    try {
+      const outcome = await this.redisStore.consumeQuota(key, amount, limit, expireAt);
+      this.counts[kind] = outcome.used;
+      this.persistenceDegraded = false;
+      this.lastPersistenceError = null;
+      return outcome;
+    } catch (err) {
+      this._logPersistenceError('redis_quota_consume_failed', err);
+      if (this.requirePersistent) {
+        return { allowed: 0, used: this.counts[kind], remaining: 0 };
+      }
+      return this._tryConsumeLocalDetailed(kind, amount);
     }
   }
 
   /**
    * Attempt to reserve `amount` upstream calls for a bucket.
+   * Returns synchronously in local mode or a Promise when backed by Redis.
    * @param {'tomtomNonTile' | 'tomtomTile' | 'openMeteo'} kind
    * @param {number} [amount]
+   * @returns {boolean | Promise<boolean>}
    */
   tryConsume(kind, amount = 1) {
-    this._rolloverIfNeeded();
-    if (kind === 'tomtomNonTile') {
-      if (this.counts.tomtomNonTile + amount > this.tomtomNonTileLimit) return false;
-      this.counts.tomtomNonTile += amount;
-      return true;
+    if (!this.redisStore) {
+      return this._tryConsumeLocalDetailed(kind, amount).allowed === 1;
     }
-    if (kind === 'tomtomTile') {
-      if (this.counts.tomtomTile + amount > this.tomtomTileLimit) return false;
-      this.counts.tomtomTile += amount;
-      return true;
-    }
-    this.counts.openMeteo += amount;
-    return true;
+    return this.tryConsumeDetailed(kind, amount).then((outcome) => outcome.allowed === 1);
   }
 
-  reset() {
-    this.day = new Date().toISOString().slice(0, 10);
+  /**
+   * @param {{ persist?: boolean }} [opts]
+   */
+  reset({ persist = true } = {}) {
+    this.day = this._now().toISOString().slice(0, 10);
     this.counts = { tomtomNonTile: 0, tomtomTile: 0, openMeteo: 0 };
+    this.persistenceDegraded = false;
+    this.lastPersistenceError = null;
+    if (persist) {
+      this._persist();
+    }
   }
 
   snapshot() {
@@ -424,6 +731,7 @@ class UpstreamBudget {
     return {
       day: this.day,
       ...this.counts,
+      persistenceDegraded: this.persistenceDegraded,
       limits: {
         tomtomNonTile: this.tomtomNonTileLimit,
         tomtomTile: this.tomtomTileLimit
@@ -501,6 +809,7 @@ module.exports = {
   redactSecrets,
   safeFetch,
   normalizeIp,
+  isPrivateOrLoopbackIp,
   resolveClientIp,
   getClientIp,
   createRateLimiter,

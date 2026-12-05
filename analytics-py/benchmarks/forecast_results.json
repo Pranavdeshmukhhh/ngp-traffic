@@ -1,0 +1,543 @@
+{
+  "benchmark": "short_term_congestion_forecasting",
+  "dataset_type": "synthetic_replay_benchmark",
+  "is_live_data": false,
+  "provenance_note": "REPRODUCIBLE SYNTHETIC/REPLAY BENCHMARK DATASET ONLY \u2014 NOT live-logged Nagpur TomTom telemetry. Evaluates modeling pipeline & as-of chronological splits.",
+  "seed": 42,
+  "days": 21,
+  "aligned_timestamp_col": "flow_observed_at",
+  "as_of_context_masking": true,
+  "entity_key": [
+    "city_id",
+    "junction_id"
+  ],
+  "total_raw_rows": 32256,
+  "total_featured_rows": 32128,
+  "n_cities": 1,
+  "n_junctions": 16,
+  "excluded_stale_targets": {
+    "15min": 857,
+    "30min": 857
+  },
+  "features": [
+    "congestion_pct",
+    "lag_1",
+    "lag_2",
+    "lag_4",
+    "lag_8",
+    "delta_1",
+    "delta_2",
+    "roll_mean_4",
+    "roll_std_4",
+    "speed_ratio",
+    "confidence",
+    "stale_flag",
+    "sin_tod",
+    "cos_tod",
+    "sin_dow",
+    "cos_dow",
+    "is_weekend",
+    "incidents_valid",
+    "weather_valid",
+    "incident_within_150m",
+    "nearby_incident_count",
+    "inv_incident_dist",
+    "weather_precip_mm",
+    "weather_temp_c",
+    "entity_id"
+  ],
+  "horizons": {
+    "15min": {
+      "horizon": "15min",
+      "excluded_stale_targets": 857,
+      "split_counts": {
+        "train": 21850,
+        "val": 4658,
+        "test": 4716
+      },
+      "split_boundaries": {
+        "train_start": "2026-01-05T02:00:00+00:00",
+        "train_end": "2026-01-19T16:30:00+00:00",
+        "val_start": "2026-01-19T17:00:00+00:00",
+        "val_end": "2026-01-22T19:45:00+00:00",
+        "test_start": "2026-01-22T20:15:00+00:00",
+        "test_end": "2026-01-25T23:30:00+00:00"
+      },
+      "models": {
+        "persistence": {
+          "mae": 3.0803,
+          "rmse": 4.248,
+          "r2": 0.8868,
+          "selected_params": {}
+        },
+        "seasonal_naive": {
+          "mae": 5.2381,
+          "rmse": 7.5863,
+          "r2": 0.639,
+          "fallback_to_persistence_rows": 0,
+          "rmse_improvement_vs_persistence": {
+            "point_estimate": -3.3384,
+            "ci95_low": -3.8475,
+            "ci95_high": -2.8505,
+            "pct_improvement": -78.59
+          },
+          "selected_params": {
+            "lag_column": "seasonal_lag_15m"
+          }
+        },
+        "ridge": {
+          "mae": 2.8555,
+          "rmse": 3.9287,
+          "r2": 0.9032,
+          "rmse_improvement_vs_persistence": {
+            "point_estimate": 0.3193,
+            "ci95_low": 0.2416,
+            "ci95_high": 0.3981,
+            "pct_improvement": 7.52
+          },
+          "selected_params": {
+            "alpha": 0.1
+          }
+        },
+        "hist_gradient_boosting": {
+          "mae": 2.3906,
+          "rmse": 3.4554,
+          "r2": 0.9251,
+          "rmse_improvement_vs_persistence": {
+            "point_estimate": 0.7926,
+            "ci95_low": 0.6912,
+            "ci95_high": 0.9062,
+            "pct_improvement": 18.66
+          },
+          "selected_params": {
+            "max_depth": 8
+          }
+        }
+      },
+      "per_junction": [
+        {
+          "city_id": "nagpur",
+          "junction_id": "J001",
+          "junction_name": "Variety Square",
+          "n_samples": 291,
+          "persistence_mae": 3.4248,
+          "seasonal_naive_mae": 5.8879,
+          "ridge_mae": 3.0677,
+          "hist_gradient_boosting_mae": 2.6083,
+          "hist_gradient_boosting_rmse": 4.1173
+        },
+        {
+          "city_id": "nagpur",
+          "junction_id": "J002",
+          "junction_name": "Sitabuldi Square",
+          "n_samples": 291,
+          "persistence_mae": 3.2527,
+          "seasonal_naive_mae": 5.3396,
+          "ridge_mae": 3.1354,
+          "hist_gradient_boosting_mae": 2.6296,
+          "hist_gradient_boosting_rmse": 3.5821
+        },
+        {
+          "city_id": "nagpur",
+          "junction_id": "J003",
+          "junction_name": "Dharampeth",
+          "n_samples": 299,
+          "persistence_mae": 2.9595,
+          "seasonal_naive_mae": 4.7673,
+          "ridge_mae": 2.6612,
+          "hist_gradient_boosting_mae": 2.2293,
+          "hist_gradient_boosting_rmse": 3.1677
+        },
+        {
+          "city_id": "nagpur",
+          "junction_id": "J004",
+          "junction_name": "Zero Mile",
+          "n_samples": 297,
+          "persistence_mae": 3.1217,
+          "seasonal_naive_mae": 4.9351,
+          "ridge_mae": 2.889,
+          "hist_gradient_boosting_mae": 2.4669,
+          "hist_gradient_boosting_rmse": 3.4708
+        },
+        {
+          "city_id": "nagpur",
+          "junction_id": "J005",
+          "junction_name": "Hingna T-Point",
+          "n_samples": 298,
+          "persistence_mae": 2.9126,
+          "seasonal_naive_mae": 5.1855,
+          "ridge_mae": 2.748,
+          "hist_gradient_boosting_mae": 2.3753,
+          "hist_gradient_boosting_rmse": 3.2195
+        },
+        {
+          "city_id": "nagpur",
+          "junction_id": "J006",
+          "junction_name": "Manish Nagar Square",
+          "n_samples": 294,
+          "persistence_mae": 3.0345,
+          "seasonal_naive_mae": 5.4072,
+          "ridge_mae": 2.7387,
+          "hist_gradient_boosting_mae": 2.3087,
+          "hist_gradient_boosting_rmse": 3.2576
+        },
+        {
+          "city_id": "nagpur",
+          "junction_id": "J007",
+          "junction_name": "Automotive Square",
+          "n_samples": 296,
+          "persistence_mae": 3.423,
+          "seasonal_naive_mae": 5.9809,
+          "ridge_mae": 3.2281,
+          "hist_gradient_boosting_mae": 2.6899,
+          "hist_gradient_boosting_rmse": 4.2863
+        },
+        {
+          "city_id": "nagpur",
+          "junction_id": "J010",
+          "junction_name": "Ganeshpeth",
+          "n_samples": 290,
+          "persistence_mae": 2.9872,
+          "seasonal_naive_mae": 5.0242,
+          "ridge_mae": 2.7464,
+          "hist_gradient_boosting_mae": 2.2664,
+          "hist_gradient_boosting_rmse": 3.2475
+        },
+        {
+          "city_id": "nagpur",
+          "junction_id": "J011",
+          "junction_name": "Medical Square",
+          "n_samples": 294,
+          "persistence_mae": 2.8911,
+          "seasonal_naive_mae": 4.8573,
+          "ridge_mae": 2.7364,
+          "hist_gradient_boosting_mae": 2.3178,
+          "hist_gradient_boosting_rmse": 2.8725
+        },
+        {
+          "city_id": "nagpur",
+          "junction_id": "J016",
+          "junction_name": "Ajni Square",
+          "n_samples": 299,
+          "persistence_mae": 3.1321,
+          "seasonal_naive_mae": 5.4779,
+          "ridge_mae": 3.0164,
+          "hist_gradient_boosting_mae": 2.4583,
+          "hist_gradient_boosting_rmse": 3.5378
+        },
+        {
+          "city_id": "nagpur",
+          "junction_id": "J017",
+          "junction_name": "Wardha Road T-Point",
+          "n_samples": 295,
+          "persistence_mae": 2.9015,
+          "seasonal_naive_mae": 4.6698,
+          "ridge_mae": 2.6032,
+          "hist_gradient_boosting_mae": 2.1537,
+          "hist_gradient_boosting_rmse": 3.0738
+        },
+        {
+          "city_id": "nagpur",
+          "junction_id": "J019",
+          "junction_name": "Ambazari T-Point",
+          "n_samples": 296,
+          "persistence_mae": 2.8928,
+          "seasonal_naive_mae": 4.5547,
+          "ridge_mae": 2.7028,
+          "hist_gradient_boosting_mae": 2.2354,
+          "hist_gradient_boosting_rmse": 2.8334
+        },
+        {
+          "city_id": "nagpur",
+          "junction_id": "J021",
+          "junction_name": "Pratap Nagar Square",
+          "n_samples": 297,
+          "persistence_mae": 2.8231,
+          "seasonal_naive_mae": 4.9519,
+          "ridge_mae": 2.6093,
+          "hist_gradient_boosting_mae": 2.1677,
+          "hist_gradient_boosting_rmse": 2.7563
+        },
+        {
+          "city_id": "nagpur",
+          "junction_id": "J028",
+          "junction_name": "Airport Road Junction",
+          "n_samples": 295,
+          "persistence_mae": 3.161,
+          "seasonal_naive_mae": 5.2428,
+          "ridge_mae": 2.8266,
+          "hist_gradient_boosting_mae": 2.3627,
+          "hist_gradient_boosting_rmse": 3.7112
+        },
+        {
+          "city_id": "nagpur",
+          "junction_id": "J037",
+          "junction_name": "Mihan Gate",
+          "n_samples": 296,
+          "persistence_mae": 2.9363,
+          "seasonal_naive_mae": 4.973,
+          "ridge_mae": 2.7675,
+          "hist_gradient_boosting_mae": 2.3103,
+          "hist_gradient_boosting_rmse": 3.3846
+        },
+        {
+          "city_id": "nagpur",
+          "junction_id": "J046",
+          "junction_name": "Nagpur Railway Station",
+          "n_samples": 288,
+          "persistence_mae": 3.4486,
+          "seasonal_naive_mae": 6.6014,
+          "ridge_mae": 3.226,
+          "hist_gradient_boosting_mae": 2.6812,
+          "hist_gradient_boosting_rmse": 4.2959
+        }
+      ]
+    },
+    "30min": {
+      "horizon": "30min",
+      "excluded_stale_targets": 857,
+      "split_counts": {
+        "train": 21834,
+        "val": 4642,
+        "test": 4700
+      },
+      "split_boundaries": {
+        "train_start": "2026-01-05T02:00:00+00:00",
+        "train_end": "2026-01-19T16:15:00+00:00",
+        "val_start": "2026-01-19T17:00:00+00:00",
+        "val_end": "2026-01-22T19:30:00+00:00",
+        "test_start": "2026-01-22T20:15:00+00:00",
+        "test_end": "2026-01-25T23:15:00+00:00"
+      },
+      "models": {
+        "persistence": {
+          "mae": 4.6947,
+          "rmse": 6.4262,
+          "r2": 0.7411,
+          "selected_params": {}
+        },
+        "seasonal_naive": {
+          "mae": 5.2426,
+          "rmse": 7.5941,
+          "r2": 0.6384,
+          "fallback_to_persistence_rows": 0,
+          "rmse_improvement_vs_persistence": {
+            "point_estimate": -1.1679,
+            "ci95_low": -1.7015,
+            "ci95_high": -0.6709,
+            "pct_improvement": -18.17
+          },
+          "selected_params": {
+            "lag_column": "seasonal_lag_30m"
+          }
+        },
+        "ridge": {
+          "mae": 4.1205,
+          "rmse": 5.5945,
+          "r2": 0.8038,
+          "rmse_improvement_vs_persistence": {
+            "point_estimate": 0.8318,
+            "ci95_low": 0.6598,
+            "ci95_high": 1.0126,
+            "pct_improvement": 12.94
+          },
+          "selected_params": {
+            "alpha": 10.0
+          }
+        },
+        "hist_gradient_boosting": {
+          "mae": 3.0143,
+          "rmse": 4.4892,
+          "r2": 0.8737,
+          "rmse_improvement_vs_persistence": {
+            "point_estimate": 1.9371,
+            "ci95_low": 1.7314,
+            "ci95_high": 2.1831,
+            "pct_improvement": 30.14
+          },
+          "selected_params": {
+            "max_depth": 4
+          }
+        }
+      },
+      "per_junction": [
+        {
+          "city_id": "nagpur",
+          "junction_id": "J001",
+          "junction_name": "Variety Square",
+          "n_samples": 290,
+          "persistence_mae": 5.5106,
+          "seasonal_naive_mae": 5.8965,
+          "ridge_mae": 4.7577,
+          "hist_gradient_boosting_mae": 3.5249,
+          "hist_gradient_boosting_rmse": 5.6262
+        },
+        {
+          "city_id": "nagpur",
+          "junction_id": "J002",
+          "junction_name": "Sitabuldi Square",
+          "n_samples": 290,
+          "persistence_mae": 4.9806,
+          "seasonal_naive_mae": 5.342,
+          "ridge_mae": 4.4705,
+          "hist_gradient_boosting_mae": 3.3539,
+          "hist_gradient_boosting_rmse": 4.6576
+        },
+        {
+          "city_id": "nagpur",
+          "junction_id": "J003",
+          "junction_name": "Dharampeth",
+          "n_samples": 298,
+          "persistence_mae": 4.4625,
+          "seasonal_naive_mae": 4.7745,
+          "ridge_mae": 3.7007,
+          "hist_gradient_boosting_mae": 2.7544,
+          "hist_gradient_boosting_rmse": 4.072
+        },
+        {
+          "city_id": "nagpur",
+          "junction_id": "J004",
+          "junction_name": "Zero Mile",
+          "n_samples": 296,
+          "persistence_mae": 4.6052,
+          "seasonal_naive_mae": 4.9385,
+          "ridge_mae": 4.1409,
+          "hist_gradient_boosting_mae": 3.1241,
+          "hist_gradient_boosting_rmse": 4.3773
+        },
+        {
+          "city_id": "nagpur",
+          "junction_id": "J005",
+          "junction_name": "Hingna T-Point",
+          "n_samples": 297,
+          "persistence_mae": 4.3272,
+          "seasonal_naive_mae": 5.1811,
+          "ridge_mae": 4.0215,
+          "hist_gradient_boosting_mae": 3.102,
+          "hist_gradient_boosting_rmse": 4.2362
+        },
+        {
+          "city_id": "nagpur",
+          "junction_id": "J006",
+          "junction_name": "Manish Nagar Square",
+          "n_samples": 293,
+          "persistence_mae": 4.8621,
+          "seasonal_naive_mae": 5.4013,
+          "ridge_mae": 4.0443,
+          "hist_gradient_boosting_mae": 2.9647,
+          "hist_gradient_boosting_rmse": 4.2804
+        },
+        {
+          "city_id": "nagpur",
+          "junction_id": "J007",
+          "junction_name": "Automotive Square",
+          "n_samples": 295,
+          "persistence_mae": 4.9895,
+          "seasonal_naive_mae": 5.9925,
+          "ridge_mae": 4.5164,
+          "hist_gradient_boosting_mae": 3.4646,
+          "hist_gradient_boosting_rmse": 5.8559
+        },
+        {
+          "city_id": "nagpur",
+          "junction_id": "J010",
+          "junction_name": "Ganeshpeth",
+          "n_samples": 289,
+          "persistence_mae": 4.6448,
+          "seasonal_naive_mae": 5.0167,
+          "ridge_mae": 3.9361,
+          "hist_gradient_boosting_mae": 2.8439,
+          "hist_gradient_boosting_rmse": 3.9548
+        },
+        {
+          "city_id": "nagpur",
+          "junction_id": "J011",
+          "junction_name": "Medical Square",
+          "n_samples": 293,
+          "persistence_mae": 4.2119,
+          "seasonal_naive_mae": 4.8692,
+          "ridge_mae": 3.8338,
+          "hist_gradient_boosting_mae": 2.5693,
+          "hist_gradient_boosting_rmse": 3.266
+        },
+        {
+          "city_id": "nagpur",
+          "junction_id": "J016",
+          "junction_name": "Ajni Square",
+          "n_samples": 298,
+          "persistence_mae": 5.0057,
+          "seasonal_naive_mae": 5.4959,
+          "ridge_mae": 4.4549,
+          "hist_gradient_boosting_mae": 3.1609,
+          "hist_gradient_boosting_rmse": 4.6458
+        },
+        {
+          "city_id": "nagpur",
+          "junction_id": "J017",
+          "junction_name": "Wardha Road T-Point",
+          "n_samples": 294,
+          "persistence_mae": 4.3391,
+          "seasonal_naive_mae": 4.6826,
+          "ridge_mae": 3.7589,
+          "hist_gradient_boosting_mae": 2.6704,
+          "hist_gradient_boosting_rmse": 3.7973
+        },
+        {
+          "city_id": "nagpur",
+          "junction_id": "J019",
+          "junction_name": "Ambazari T-Point",
+          "n_samples": 295,
+          "persistence_mae": 4.1128,
+          "seasonal_naive_mae": 4.563,
+          "ridge_mae": 3.6369,
+          "hist_gradient_boosting_mae": 2.5282,
+          "hist_gradient_boosting_rmse": 3.2787
+        },
+        {
+          "city_id": "nagpur",
+          "junction_id": "J021",
+          "junction_name": "Pratap Nagar Square",
+          "n_samples": 296,
+          "persistence_mae": 4.3216,
+          "seasonal_naive_mae": 4.9588,
+          "ridge_mae": 3.7899,
+          "hist_gradient_boosting_mae": 2.6738,
+          "hist_gradient_boosting_rmse": 3.3317
+        },
+        {
+          "city_id": "nagpur",
+          "junction_id": "J028",
+          "junction_name": "Airport Road Junction",
+          "n_samples": 294,
+          "persistence_mae": 4.9786,
+          "seasonal_naive_mae": 5.2511,
+          "ridge_mae": 4.2663,
+          "hist_gradient_boosting_mae": 3.1477,
+          "hist_gradient_boosting_rmse": 5.2101
+        },
+        {
+          "city_id": "nagpur",
+          "junction_id": "J037",
+          "junction_name": "Mihan Gate",
+          "n_samples": 295,
+          "persistence_mae": 4.3333,
+          "seasonal_naive_mae": 4.9774,
+          "ridge_mae": 3.8577,
+          "hist_gradient_boosting_mae": 2.7789,
+          "hist_gradient_boosting_rmse": 4.2885
+        },
+        {
+          "city_id": "nagpur",
+          "junction_id": "J046",
+          "junction_name": "Nagpur Railway Station",
+          "n_samples": 287,
+          "persistence_mae": 5.4687,
+          "seasonal_naive_mae": 6.5862,
+          "ridge_mae": 4.7717,
+          "hist_gradient_boosting_mae": 3.5914,
+          "hist_gradient_boosting_rmse": 5.7957
+        }
+      ]
+    }
+  }
+}

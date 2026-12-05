@@ -2,6 +2,9 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
 
 const { LruCache } = require('../src/lru');
 const {
@@ -16,7 +19,8 @@ const {
   safeFetch,
   normalizeIp,
   resolveClientIp,
-  createSocketIpLimiter
+  createSocketIpLimiter,
+  UpstreamBudget
 } = require('../src/security');
 const { getCity, DEFAULT_CITY_ID } = require('../src/cityRegistry');
 const {
@@ -24,6 +28,7 @@ const {
   DEFAULT_TILE_FALLBACK_THRESHOLD,
   DEFAULT_TILE_FALLBACK_WINDOW_MS
 } = require('../public/js/tile-fallback');
+const { MetricsRegistry, normalizeRoute } = require('../src/metrics');
 const {
   predictDeployments,
   computeTrend,
@@ -36,12 +41,17 @@ const {
   resetStateForTests,
   isValidTileCoord,
   haversineMeters,
+  pointToSegmentDistanceMeters,
+  pointToLineStringDistanceMeters,
+  distanceToIncidentMeters,
   findNearestPoliceStation,
   describeWeatherCode,
   extractIncidentPoint
 } = require('../server');
 
-const stations = getCity(DEFAULT_CITY_ID).policeStations;
+const defaultCity = getCity(DEFAULT_CITY_ID);
+assert.ok(defaultCity);
+const stations = defaultCity.policeStations;
 
 const baseJunction = {
   id: 'J001',
@@ -361,17 +371,20 @@ test('normalizeIp and resolveClientIp ignore spoofed headers and fail closed on 
 
 test('createSocketIpLimiter isolates clients behind proxy and blocks spoofed bypass', () => {
   const limiter = createSocketIpLimiter({ maxPerIp: 2, getTrustProxy: () => 1 });
+  /** @type {Array<() => void>} */
   const disconnectHandlers = [];
 
   /** @param {string} xff */
   const makeSocket = (xff) =>
     /** @type {any} */ ({
       handshake: { address: '10.0.0.1', headers: { 'x-forwarded-for': xff } },
+      /** @param {string} evt @param {() => void} fn */
       once(evt, fn) {
         if (evt === 'disconnect') disconnectHandlers.push(fn);
       }
     });
 
+  /** @type {Array<Error | null>} */
   const results = [];
   limiter(makeSocket('1.1.1.1, 203.0.113.10'), (err) => results.push(err || null));
   limiter(makeSocket('2.2.2.2, 203.0.113.10'), (err) => results.push(err || null));
@@ -458,14 +471,15 @@ test('computeBudgetAwarePollIntervals reserves 20% budget and enforces round-rob
   );
 });
 
-test('loadConfig validates MAX_ACTIVE_CITIES in [1, 10] with default 1', () => {
-  assert.equal(loadConfig({}).maxActiveCities, 1);
-  assert.equal(loadConfig({ MAX_ACTIVE_CITIES: '1' }).maxActiveCities, 1);
-  assert.equal(loadConfig({ MAX_ACTIVE_CITIES: '10' }).maxActiveCities, 10);
-
-  for (const bad of ['0', '11', '', 'abc']) {
-    assert.throws(() => loadConfig({ MAX_ACTIVE_CITIES: bad }), /MAX_ACTIVE_CITIES/);
-  }
+test('loadConfig removes MAX_ACTIVE_CITIES and FEATURE_WEATHER_RISK and validates REQUIRE_PERSISTENT_BUDGET', () => {
+  const defaults = loadConfig({});
+  assert.equal('maxActiveCities' in defaults, false);
+  assert.equal('featureWeatherRisk' in defaults, false);
+  assert.equal(defaults.requirePersistentBudget, false);
+  assert.equal(defaults.collectorToken, '');
+  assert.equal(loadConfig({ REQUIRE_PERSISTENT_BUDGET: 'true' }).requirePersistentBudget, true);
+  assert.equal(loadConfig({ REQUIRE_PERSISTENT_BUDGET: '1' }).requirePersistentBudget, true);
+  assert.equal(loadConfig({ COLLECTOR_TOKEN: '  col-tok  ' }).collectorToken, 'col-tok');
 });
 
 test('isValidBearerToken enforces constant-time bearer matching and fails closed', () => {
@@ -536,4 +550,321 @@ test('Stale threshold follows 2 * actual interval + 60s grace across budget-cons
     t.mock.timers.reset();
     resetStateForTests();
   }
+});
+
+test('Exact point-to-polyline distance handles long LineStrings, MultiLineStrings, and distant incidents', () => {
+  const emptyHistory = new Map();
+  // Junction at (21.1458, 79.0882). Build a ~2 km east-west LineString passing ~45 m north near its eastern end,
+  // whose midpoint (~1 km west) is far outside the 150 m radius.
+  const line2KmCoords = [
+    [79.068, 21.1462],
+    [79.0785, 21.1462],
+    [79.089, 21.1462]
+  ];
+  const midpoint = extractIncidentPoint({ type: 'LineString', coordinates: line2KmCoords });
+  assert.ok(midpoint);
+  const midpointDist = haversineMeters(baseJunction.lat, baseJunction.lng, midpoint.lat, midpoint.lng);
+  assert.equal(midpointDist > 900, true, `Expected midpoint > 900m away, got ${midpointDist}`);
+
+  const longClosure = {
+    id: 'inc-long-2km',
+    lat: midpoint.lat,
+    lng: midpoint.lng,
+    geometry: { type: 'LineString', coordinates: line2KmCoords },
+    iconCategory: 8,
+    description: '2km arterial closure'
+  };
+  const exactDist = distanceToIncidentMeters(baseJunction.lat, baseJunction.lng, longClosure);
+  assert.equal(exactDist > 30 && exactDist < 70, true, `Expected ~44m, got ${exactDist}`);
+
+  const alerts = predictDeployments(
+    [{ ...baseJunction, currentSpeed: 28, freeFlowSpeed: 45, confidence: 0.9 }],
+    [longClosure],
+    { precipitation: 0 },
+    stations,
+    emptyHistory
+  );
+  assert.equal(alerts.length, 1);
+  assert.equal(alerts[0].severity, 'HIGH');
+  assert.equal(alerts[0].badge, 'Clearing Needed');
+
+  // MultiLineString where only the second segment passes within ~55m
+  const multiInc = {
+    id: 'inc-multi',
+    lat: 21.16,
+    lng: 79.06,
+    geometry: {
+      type: 'MultiLineString',
+      coordinates: [
+        [
+          [79.06, 21.16],
+          [79.065, 21.16]
+        ],
+        [
+          [79.087, 21.1463],
+          [79.0895, 21.1463]
+        ]
+      ]
+    },
+    iconCategory: 9,
+    description: 'Multi-segment roadworks'
+  };
+  const multiDist = distanceToIncidentMeters(baseJunction.lat, baseJunction.lng, multiInc);
+  assert.equal(multiDist > 40 && multiDist < 80, true, `Expected ~55m, got ${multiDist}`);
+
+  // Incident safely 400m north -> pointToLineStringDistanceMeters > 350m -> not nearby
+  const farLine = {
+    id: 'inc-far',
+    lat: 21.1495,
+    lng: 79.0882,
+    geometry: {
+      type: 'LineString',
+      coordinates: [
+        [79.085, 21.1495],
+        [79.091, 21.1495]
+      ]
+    },
+    iconCategory: 8,
+    description: 'Distant closure'
+  };
+  assert.equal(
+    pointToLineStringDistanceMeters(baseJunction.lat, baseJunction.lng, farLine.geometry.coordinates) > 350,
+    true
+  );
+  assert.equal(
+    pointToSegmentDistanceMeters(baseJunction.lat, baseJunction.lng, 21.1495, 79.085, 21.1495, 79.085) > 400,
+    true
+  );
+  const farAlerts = predictDeployments(
+    [{ ...baseJunction, currentSpeed: 30, freeFlowSpeed: 45, confidence: 0.9 }],
+    [farLine],
+    { precipitation: 0 },
+    stations,
+    emptyHistory
+  );
+  assert.equal(farAlerts.length, 0);
+});
+
+test('Confidence gating downgrades low-confidence telemetry and rainfall stays contextual', () => {
+  const emptyHistory = new Map();
+
+  // Low confidence (< 0.5) downgrades severe congestion from HIGH to MEDIUM ('Low Confidence')
+  const lowConf = predictDeployments(
+    [{ ...baseJunction, currentSpeed: 10, freeFlowSpeed: 50, confidence: 0.3 }],
+    [],
+    { precipitation: 0 },
+    stations,
+    emptyHistory
+  );
+  assert.equal(lowConf.length, 1);
+  assert.equal(lowConf[0].severity, 'MEDIUM');
+  assert.equal(lowConf[0].badge, 'Low Confidence');
+  assert.equal(lowConf[0].lowConfidence, true);
+  assert.equal(lowConf[0].nearestStation, null);
+  assert.match(lowConf[0].reason, /Low confidence: 30%/);
+
+  // High confidence emits HIGH with straight-line distanceMethod
+  const highConf = predictDeployments(
+    [{ ...baseJunction, currentSpeed: 10, freeFlowSpeed: 50, confidence: 0.85 }],
+    [],
+    { precipitation: 0 },
+    stations,
+    emptyHistory
+  );
+  assert.equal(highConf.length, 1);
+  assert.equal(highConf[0].severity, 'HIGH');
+  assert.equal(highConf[0].lowConfidence, false);
+  assert.equal(highConf[0].nearestStation?.distanceMethod, 'haversine_straight_line');
+
+  // Heavy city-center rain + 52% congestion with NO local incident/roadClosure stays MEDIUM contextual monitor
+  const rainCtx = predictDeployments(
+    [{ ...baseJunction, currentSpeed: 24, freeFlowSpeed: 50, confidence: 0.9 }],
+    [],
+    { precipitation: 8.5 },
+    stations,
+    emptyHistory
+  );
+  assert.equal(rainCtx.length, 1);
+  assert.equal(rainCtx[0].severity, 'MEDIUM');
+  assert.equal(rainCtx[0].badge, 'Monitor');
+  assert.ok(rainCtx[0].weatherContext);
+  assert.equal(rainCtx[0].weatherContext.cityCenterRainMmHr, 8.5);
+  assert.equal(rainCtx[0].weatherContext.level, 'heavy');
+});
+
+test('UpstreamBudget persists daily quota atomically across restarts and rolls over by UTC day', () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ngp-budget-'));
+  const stateFile = path.join(tmpDir, 'upstream-budget.json');
+  let now = new Date('2026-12-04T10:00:00.000Z');
+  const nowProvider = () => now;
+
+  try {
+    const b1 = new UpstreamBudget({
+      tomtomNonTileLimit: 20,
+      tomtomTileLimit: 50,
+      stateFilePath: stateFile,
+      nowProvider
+    });
+    assert.equal(b1.tryConsume('tomtomNonTile', 16), true);
+    assert.equal(b1.tryConsume('tomtomTile', 12), true);
+    assert.equal(fs.existsSync(stateFile), true);
+    assert.equal(fs.readdirSync(tmpDir).some((f) => f.endsWith('.tmp')), false);
+
+    // Simulated server restart reads back persisted counters and enforces remaining quota
+    const b2 = new UpstreamBudget({
+      tomtomNonTileLimit: 20,
+      tomtomTileLimit: 50,
+      stateFilePath: stateFile,
+      nowProvider
+    });
+    assert.equal(b2.snapshot().tomtomNonTile, 16);
+    assert.equal(b2.snapshot().tomtomTile, 12);
+    assert.equal(b2.tryConsume('tomtomNonTile', 5), false);
+    assert.equal(b2.tryConsume('tomtomNonTile', 4), true);
+
+    // UTC day rollover resets counters cleanly
+    now = new Date('2026-12-05T00:01:00.000Z');
+    assert.equal(b2.snapshot().day, '2026-12-05');
+    assert.equal(b2.snapshot().tomtomNonTile, 0);
+    assert.equal(b2.snapshot().tomtomTile, 0);
+    assert.equal(b2.snapshot().persistenceDegraded, false);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('UpstreamBudget marks persistenceDegraded on corrupt JSON or unwritable path and fails closed when requirePersistent=true', () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ngp-budget-bad-'));
+  const corruptFile = path.join(tmpDir, 'corrupt.json');
+  const blockedParent = path.join(tmpDir, 'not-a-dir');
+  fs.writeFileSync(corruptFile, '{not valid json', 'utf8');
+  fs.writeFileSync(blockedParent, 'file blocking mkdir', 'utf8');
+  const unwritableFile = path.join(blockedParent, 'budget.json');
+
+  try {
+    const degradedCorrupt = new UpstreamBudget({
+      tomtomNonTileLimit: 20,
+      tomtomTileLimit: 50,
+      stateFilePath: corruptFile
+    });
+    assert.equal(degradedCorrupt.persistenceDegraded, true);
+    assert.equal(degradedCorrupt.snapshot().persistenceDegraded, true);
+
+    assert.throws(
+      () =>
+        new UpstreamBudget({
+          tomtomNonTileLimit: 20,
+          tomtomTileLimit: 50,
+          stateFilePath: corruptFile,
+          requirePersistent: true
+        }),
+      /JSON|corrupt|Unexpected token/i
+    );
+
+    const degradedWrite = new UpstreamBudget({
+      tomtomNonTileLimit: 20,
+      tomtomTileLimit: 50,
+      stateFilePath: unwritableFile
+    });
+    assert.equal(degradedWrite.tryConsume('tomtomNonTile', 1), true);
+    assert.equal(degradedWrite.persistenceDegraded, true);
+
+    assert.throws(
+      () =>
+        new UpstreamBudget({
+          tomtomNonTileLimit: 20,
+          tomtomTileLimit: 50,
+          stateFilePath: unwritableFile,
+          requirePersistent: true
+        })
+    );
+
+    assert.throws(
+      () =>
+        new UpstreamBudget({
+          tomtomNonTileLimit: 20,
+          tomtomTileLimit: 50,
+          stateFilePath: null,
+          requirePersistent: true
+        }),
+      /REQUIRE_PERSISTENT_BUDGET/
+    );
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('predictDeployments caps stale readings to LOW, formats age, and suppresses stale incident escalations', () => {
+  const emptyHistory = new Map();
+  const staleJunction = {
+    ...baseJunction,
+    currentSpeed: 8,
+    freeFlowSpeed: 50,
+    confidence: 0.92,
+    stale: true,
+    ageSec: 720
+  };
+  const alerts = predictDeployments(
+    [staleJunction],
+    [{ lat: 21.1462, lng: 79.0882, iconCategory: 1, description: 'Major crash' }],
+    { precipitation: 0 },
+    stations,
+    emptyHistory,
+    undefined,
+    { incidentsStale: false }
+  );
+  assert.equal(alerts.length, 1);
+  assert.equal(alerts[0].severity, 'LOW');
+  assert.equal(alerts[0].stale, true);
+  assert.equal(alerts[0].ageSec, 720);
+  assert.equal(alerts[0].nearestStation, null);
+  assert.match(alerts[0].reason, /^Stale reading \(last updated 12m ago\) — /);
+
+  // When incidentsStale=true, free-flowing fresh junction near an incident must NOT escalate
+  const suppressed = predictDeployments(
+    [{ ...baseJunction, currentSpeed: 48, freeFlowSpeed: 50, confidence: 0.9, stale: false, ageSec: 10 }],
+    [{ lat: 21.1462, lng: 79.0882, iconCategory: 1, description: 'Stale crash' }],
+    { precipitation: 0 },
+    stations,
+    emptyHistory,
+    undefined,
+    { incidentsStale: true }
+  );
+  assert.equal(suppressed.length, 0);
+});
+
+test('MetricsRegistry bounds route cardinality and emits cumulative Prometheus histograms', () => {
+  assert.equal(normalizeRoute({ path: '/api/cities/nagpur' }), '/api/cities/:id');
+  assert.equal(normalizeRoute({ path: '/tiles/traffic/13/5897/3585.png' }), '/tiles/traffic/:z/:x/:y.png');
+  assert.equal(normalizeRoute({ path: '/random/attacker/path/12345' }), '/other');
+
+  const reg = new MetricsRegistry([0.01, 0.1, 1]);
+  reg.observeHttpRequest('GET', '/api/state', 200, 0.004);
+  reg.observeHttpRequest('GET', '/api/state', 200, 0.05);
+
+  const out = reg.renderPrometheus({
+    quotaRemaining: { tomtomNonTile: 1900, tomtomTile: 44000 },
+    cityCompleteness: { nagpur: 100 },
+    connectedClients: 3,
+    lruHitRatio: 0.875
+  });
+
+  assert.equal(out.includes('# TYPE ngp_http_request_duration_seconds histogram'), true);
+  assert.equal(
+    out.includes('ngp_http_request_duration_seconds_bucket{method="GET",route="/api/state",status_class="2xx",le="0.01"} 1'),
+    true
+  );
+  assert.equal(
+    out.includes('ngp_http_request_duration_seconds_bucket{method="GET",route="/api/state",status_class="2xx",le="0.1"} 2'),
+    true
+  );
+  assert.equal(
+    out.includes('ngp_http_request_duration_seconds_bucket{method="GET",route="/api/state",status_class="2xx",le="+Inf"} 2'),
+    true
+  );
+  assert.equal(out.includes('ngp_http_requests_total{method="GET",route="/api/state",status_class="2xx"} 2'), true);
+  assert.equal(out.includes('ngp_upstream_quota_remaining{bucket="tomtomNonTile"} 1900'), true);
+  assert.equal(out.includes('ngp_feed_completeness_pct{city="nagpur"} 100'), true);
+  assert.equal(out.includes('ngp_socketio_connected_clients 3'), true);
+  assert.equal(out.includes('ngp_lru_cache_hit_ratio 0.8750'), true);
 });

@@ -55,7 +55,7 @@ function loadCityRegistry({ citiesDir = DEFAULT_CITIES_DIR, envCity = process.en
     throw new Error(`Fail-closed city registry error: no city config files found in "${citiesDir}"`);
   }
 
-  /** @type {Map<string, ReturnType<typeof validateCityConfig>['data']>} */
+  /** @type {Map<string, NonNullable<ReturnType<typeof validateCityConfig>['data']>>} */
   const citiesMap = new Map();
   /** @type {Array<{ file: string, id: string, warnings: string[] }>} */
   const warningsList = [];

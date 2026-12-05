@@ -39,11 +39,13 @@ OpenStreetMap node coordinates may still snap onto an unintended parallel lane, 
 2. Run all repository verification commands and confirm 0 errors:
    ```bash
    npm run validate:cities
+   npm run verify:cities -- --schema
+   TOMTOM_API_KEY=... npm run verify:cities -- --live
    npm run lint
    npm run typecheck
    npm test
    ```
-3. Only after live verification and review may `status` be raised from `"experimental"` to `"community"` (community-verified points) or `"verified"` (all junctions snapped & checked against live TomTom `flowSegmentData`, provenance & licence confirmed).
+3. Only after live verification and review may `status` be raised from `"experimental"` to `"community"` (community-verified points) or `"verified"` (all configured junctions and police stations carry authoritative HTTPS `sourceUrl` provenance on OpenStreetMap, Wikipedia, or `.gov.in`/`.nic.in` domains plus optional `retrievedAt`/`license`, AND every `key: true` junction passes live TomTom `flowSegmentData` checks with non-empty polyline coordinates within `<= 250 m` and `confidence >= 0.5`).
 
 ---
 

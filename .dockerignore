@@ -1,4 +1,14 @@
-﻿node_modules
+node_modules
 .git
 test
 *.md
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+data/runtime/
+analytics-py/data/
+analytics-py
+test-results
+playwright-report

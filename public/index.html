@@ -34,7 +34,7 @@
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <polygon points="3 11 22 2 13 21 11 13 3 11"></polygon>
           </svg>
-          <span>Nagpur Route</span>
+          <span id="route-brand-title">Nagpur Route</span>
         </span>
         <button id="clear-route-btn" class="text-btn hidden" type="button">Clear</button>
       </div>
@@ -79,7 +79,7 @@
       </button>
     </div>
 
-    <div class="quick-chips" aria-label="Quick Nagpur destinations">
+    <div id="quick-chips" class="quick-chips" aria-label="Quick destinations">
       <button class="chip" type="button" data-name="Sitabuldi" data-lat="21.1436" data-lng="79.0806">Sitabuldi</button>
       <button class="chip" type="button" data-name="MIHAN" data-lat="21.0593" data-lng="79.0358">MIHAN</button>
       <button class="chip" type="button" data-name="Dr. Babasaheb Ambedkar Airport" data-lat="21.0922" data-lng="79.0472">Airport</button>
@@ -113,7 +113,7 @@
   <div class="top-right-controls">
     <div class="status-pill" role="status">
       <span id="live-indicator" class="live-indicator" aria-hidden="true"></span>
-      <span class="status-brand">Nagpur Live</span>
+      <span id="status-brand-title" class="status-brand">Nagpur Live</span>
       <span class="status-sep" aria-hidden="true">&middot;</span>
       <span id="updated-text" class="status-muted">Connecting</span>
       <span id="stale-badge" class="stale-badge hidden">Stale</span>
@@ -190,13 +190,13 @@
     </div>
 
     <div class="drawer-subbar">
-      <span class="estimate-note">Advisory model estimates</span>
+      <span class="estimate-note">Rule-based traffic advisories</span>
       <span id="sources-freshness" class="sources-freshness">Waiting for telemetry</span>
     </div>
 
     <div id="alerts-list" class="alerts-list">
       <div class="alerts-empty">
-        <p>Traffic flowing smoothly across monitored Nagpur junctions.</p>
+        <p id="alerts-empty-text">Traffic flowing smoothly across monitored junctions.</p>
       </div>
     </div>
   </aside>
@@ -210,12 +210,16 @@
   </div>
 
   <script
+    defer
     src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
     integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
     crossorigin=""
   ></script>
-  <script src="/socket.io/socket.io.js"></script>
-  <script src="/js/tile-fallback.js"></script>
-  <script src="/js/app.js"></script>
+  <script defer src="/socket.io/socket.io.js"></script>
+  <script defer src="/js/tile-fallback.js"></script>
+  <script defer src="/js/api.js"></script>
+  <script defer src="/js/render.js"></script>
+  <script defer src="/js/search-route.js"></script>
+  <script defer src="/js/app.js"></script>
 </body>
 </html>

@@ -14,6 +14,7 @@ const {
   validateCityConfig
 } = require('../src/citySchema');
 const { DEFAULT_CITY_ID, getCity, hasCity, listCities, loadCityRegistry } = require('../src/cityRegistry');
+const { verifyAllCities } = require('../scripts/verify_city_data');
 
 const rootDir = path.join(__dirname, '..');
 
@@ -94,6 +95,7 @@ test('config/cities/nagpur.json passes citySchema and preserves exact parity wit
     junctionChecksum,
     'e3828e516902a050ac9f8cb6197f858f6f5cd0e15b7468739982a0bd584151ff'
   );
+  assert.equal(city.status, 'experimental');
   assert.equal(
     stationChecksum,
     '9d338694ff71c7510060aef6ce1d6515ad8283631a09c9a4e6f6448cc77a954c'
@@ -106,6 +108,7 @@ test('citySchema rejects invalid structures, geo bounds, IDs, counts, and unknow
   // Defaults work cleanly when optional fields omitted
   const validMinimal = validateCityConfig(base, { expectedId: 'testcity' });
   assert.equal(validMinimal.ok, true);
+  assert.ok(validMinimal.data && validMinimal.warnings);
   assert.equal(validMinimal.data.tomtomView, 'IN');
   assert.deepEqual(validMinimal.data.routeBbox, base.map.bbox);
   assert.equal(validMinimal.data.search.countrySet, 'IN');
@@ -125,6 +128,7 @@ test('citySchema rejects invalid structures, geo bounds, IDs, counts, and unknow
     { expectedId: 'london' }
   );
   assert.equal(nonInOmitted.ok, true);
+  assert.ok(nonInOmitted.data);
   assert.equal(nonInOmitted.data.tomtomView, undefined);
   assert.equal(nonInOmitted.data.search.countrySet, 'GB');
 
@@ -141,6 +145,7 @@ test('citySchema rejects invalid structures, geo bounds, IDs, counts, and unknow
     { expectedId: 'london' }
   );
   assert.equal(nonInExplicit.ok, true);
+  assert.ok(nonInExplicit.data);
   assert.equal(nonInExplicit.data.tomtomView, 'IL');
 
   // Unknown key rejected (.strict)
@@ -151,6 +156,7 @@ test('citySchema rejects invalid structures, geo bounds, IDs, counts, and unknow
   assert.equal(validateCityConfig({ ...base, id: 'Bad_ID' }).ok, false);
   const mismatch = validateCityConfig(base, { expectedId: 'othercity' });
   assert.equal(mismatch.ok, false);
+  assert.ok(mismatch.issues);
   assert.equal(mismatch.issues[0].path, 'id');
 
   // Inverted bbox
@@ -166,6 +172,7 @@ test('citySchema rejects invalid structures, geo bounds, IDs, counts, and unknow
     junctions: [{ id: 'J001', name: 'Far Away', lat: 19.5, lng: 73.85, key: true }]
   });
   assert.equal(outPoint.ok, false);
+  assert.ok(outPoint.issues);
   assert.equal(outPoint.issues.some((i) => i.path === 'junctions.0'), true);
 
   // routeBbox not enclosing map.bbox
@@ -174,6 +181,7 @@ test('citySchema rejects invalid structures, geo bounds, IDs, counts, and unknow
     routeBbox: { south: 18.45, west: 73.75, north: 18.6, east: 73.95 }
   });
   assert.equal(smallRoute.ok, false);
+  assert.ok(smallRoute.issues);
   assert.equal(smallRoute.issues.some((i) => i.path === 'routeBbox'), true);
 
   // Duplicate IDs
@@ -185,6 +193,7 @@ test('citySchema rejects invalid structures, geo bounds, IDs, counts, and unknow
     ]
   });
   assert.equal(dupIds.ok, false);
+  assert.ok(dupIds.issues);
   assert.equal(dupIds.issues.some((i) => i.path === 'junctions.1.id'), true);
 
   // Zero key junctions rejected
@@ -268,22 +277,43 @@ test('sourceUrl enforces HTTPS, host allow-list, length limit, and strict fields
   assert.equal(isAllowedSourceUrl('https://www.openstreetmap.org/node/2262754119'), true);
   assert.equal(isAllowedSourceUrl('https://openstreetmap.org/node/2262754119'), true);
   assert.equal(isAllowedSourceUrl('https://en.wikipedia.org/wiki/Pune'), true);
+  assert.equal(isAllowedSourceUrl('https://data.gov.in/resource/nagpur-traffic'), true);
+  assert.equal(isAllowedSourceUrl('https://mahapolice.gov.in/stations'), true);
+  assert.equal(isAllowedSourceUrl('https://nagpur.nic.in/police'), true);
 
   assert.equal(isAllowedSourceUrl('http://www.openstreetmap.org/node/2262754119'), false);
   assert.equal(isAllowedSourceUrl('https://evil.example.com/node/1'), false);
+  assert.equal(isAllowedSourceUrl('https://evil-gov.in/fake'), false);
+  assert.equal(isAllowedSourceUrl('https://gov.in.evil.com/fake'), false);
   assert.equal(isAllowedSourceUrl('https://user:pass@en.wikipedia.org/wiki/Pune'), false);
   assert.equal(isAllowedSourceUrl(`https://en.wikipedia.org/wiki/${'a'.repeat(300)}`), false);
 
   const validWithUrls = validateCityConfig({
     ...base,
     landmarks: [
-      { ...base.landmarks[0], sourceUrl: 'https://en.wikipedia.org/wiki/Pune' }
+      {
+        ...base.landmarks[0],
+        sourceUrl: 'https://en.wikipedia.org/wiki/Pune',
+        retrievedAt: '2026-12-01',
+        license: 'CC BY-SA 4.0'
+      }
     ],
     junctions: [
-      { ...base.junctions[0], sourceUrl: 'https://www.openstreetmap.org/node/2262754119' }
+      {
+        ...base.junctions[0],
+        sourceUrl: 'https://www.openstreetmap.org/node/2262754119',
+        retrievedAt: '2026-12-01',
+        license: 'ODbL 1.0'
+      }
     ]
   });
   assert.equal(validWithUrls.ok, true);
+
+  const badRetrievedAt = validateCityConfig({
+    ...base,
+    junctions: [{ ...base.junctions[0], retrievedAt: '2026-02-31' }]
+  });
+  assert.equal(badRetrievedAt.ok, false);
 
   const badJunctionUrl = validateCityConfig({
     ...base,
@@ -340,6 +370,7 @@ test('all shipped cities load with unique IDs, points inside bbox, allowed sourc
     const reg = loadCityRegistry({ envCity: starterId });
     assert.equal(reg.getDefaultCityId(), starterId);
     const active = reg.getCity(reg.getDefaultCityId());
+    assert.ok(active);
     assert.equal(active.status, 'experimental');
     assert.equal(active.junctions.length >= 8 && active.junctions.length <= 12, true);
     assert.equal(active.policeStations.length, 0);
@@ -374,4 +405,106 @@ test('removed mock files remain absent and README/app.js stay aligned', () => {
   const darkMatch = appJs.match(/dark:\s*'([^']+)'/);
   assert.ok(lightMatch && darkMatch);
   assert.notEqual(lightMatch[1], darkMatch[1]);
+});
+
+test('verify_city_data separates --schema and --live modes with 3 explicit booleans', async () => {
+  const schemaOnly = await verifyAllCities({ mode: 'schema', tomtomApiKey: '' });
+  assert.equal(schemaOnly.ok, true);
+  assert.equal(schemaOnly.schemaValid, true);
+  assert.equal(schemaOnly.liveVerified, false);
+  assert.equal(schemaOnly.reports.length, 3);
+  const nagpurReport = schemaOnly.reports.find((r) => r.id === 'nagpur');
+  assert.ok(nagpurReport && nagpurReport.provenance);
+  assert.equal(nagpurReport.status, 'experimental');
+  assert.equal(nagpurReport.schemaValid, true);
+  assert.equal(nagpurReport.provenanceComplete, false);
+  assert.equal(nagpurReport.liveVerified, false);
+  assert.equal(nagpurReport.provenance.keyJunctions, 16);
+  assert.equal(nagpurReport.provenance.policeStationsTotal, 10);
+  assert.equal(nagpurReport.liveFlow?.status, 'skipped');
+
+  // --live without TOMTOM_API_KEY MUST fail closed (ok === false)
+  const missingKeyLive = await verifyAllCities({ mode: 'live', tomtomApiKey: '' });
+  assert.equal(missingKeyLive.ok, false);
+  assert.equal(missingKeyLive.liveVerified, false);
+  assert.match(String(missingKeyLive.error), /TOMTOM_API_KEY is required/);
+
+  // Mocked --live check on Pune requires polyline coordinates and <= 250 m snap
+  const missingCoordsLive = await verifyAllCities({
+    cityId: 'pune',
+    mode: 'live',
+    tomtomApiKey: 'mock_verify_key',
+    fetchImpl: async () =>
+      new Response(
+        JSON.stringify({
+          flowSegmentData: {
+            frc: 'FRC2',
+            currentSpeed: 24,
+            freeFlowSpeed: 40,
+            confidence: 0.92,
+            roadClosure: false
+          }
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } }
+      )
+  });
+  assert.equal(missingCoordsLive.ok, false);
+  assert.equal(missingCoordsLive.liveVerified, false);
+
+  const mockedLive = await verifyAllCities({
+    cityId: 'pune',
+    mode: 'live',
+    tomtomApiKey: 'mock_verify_key',
+    fetchImpl: async (url) => {
+      const parsed = new URL(String(url));
+      const [lat, lng] = (parsed.searchParams.get('point') || '18.52,73.85')
+        .split(',')
+        .map(Number);
+      return new Response(
+        JSON.stringify({
+          flowSegmentData: {
+            frc: 'FRC2',
+            currentSpeed: 24,
+            freeFlowSpeed: 40,
+            confidence: 0.92,
+            roadClosure: false,
+            coordinates: {
+              coordinate: [
+                { latitude: lat, longitude: lng - 0.0005 },
+                { latitude: lat, longitude: lng + 0.0005 }
+              ]
+            }
+          }
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } }
+      );
+    }
+  });
+  assert.equal(mockedLive.ok, true);
+  assert.equal(mockedLive.liveVerified, true);
+  assert.equal(mockedLive.reports[0].liveVerified, true);
+  assert.equal(mockedLive.reports[0].liveFlow?.status, 'ok');
+  assert.equal(mockedLive.reports[0].liveFlow?.passed, 10);
+
+  // Promoting a city to status='verified' fails if any junction (even non-key) lacks sourceUrl
+  const tmpCities = fs.mkdtempSync(path.join(os.tmpdir(), 'ngp-verify-prov-'));
+  try {
+    const pune = JSON.parse(
+      fs.readFileSync(path.join(rootDir, 'config', 'cities', 'pune.json'), 'utf8')
+    );
+    pune.status = 'verified';
+    pune.junctions.push({
+      id: 'J999',
+      name: 'Unverified NonKey Crossing',
+      lat: pune.map.center.lat,
+      lng: pune.map.center.lng,
+      key: false
+    });
+    fs.writeFileSync(path.join(tmpCities, 'pune.json'), JSON.stringify(pune), 'utf8');
+    const verifiedRes = await verifyAllCities({ citiesDir: tmpCities, mode: 'schema' });
+    assert.equal(verifiedRes.ok, false);
+    assert.equal(verifiedRes.reports[0].provenanceComplete, false);
+  } finally {
+    fs.rmSync(tmpCities, { recursive: true, force: true });
+  }
 });

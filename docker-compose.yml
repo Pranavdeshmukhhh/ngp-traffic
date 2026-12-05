@@ -1,13 +1,38 @@
 services:
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "127.0.0.1:6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+
   ngp-mobility:
     build:
       context: .
       args:
         NODE_VERSION: 22-alpine
+    depends_on:
+      redis:
+        condition: service_healthy
     ports:
       - "3000:3000"
     env_file:
       - .env
+    environment:
+      BUDGET_STATE_FILE: /app/data/runtime/upstream-budget.json
+      REQUIRE_PERSISTENT_BUDGET: "true"
+      REDIS_URL: redis://redis:6379
+    volumes:
+      - budget_data:/app/data/runtime
     read_only: true
     tmpfs:
       - /tmp
@@ -16,3 +41,38 @@ services:
     cap_drop:
       - ALL
     restart: unless-stopped
+
+  telemetry-collector:
+    build:
+      context: ./analytics-py
+    depends_on:
+      ngp-mobility:
+        condition: service_healthy
+    env_file:
+      - .env
+    command:
+      - python
+      - src/telemetry_logger.py
+      - --api-url
+      - http://ngp-mobility:3000
+      - --city
+      - ${CITY:-nagpur}
+      - --interval-sec
+      - "300"
+      - --out-dir
+      - /app/analytics-py/data/parquet
+    volumes:
+      - telemetry_data:/app/analytics-py/data/parquet
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    restart: unless-stopped
+
+volumes:
+  redis_data:
+  budget_data:
+  telemetry_data:

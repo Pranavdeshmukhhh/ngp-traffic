@@ -9,7 +9,7 @@ The **city data files** under `config/cities/*.json` are **NOT covered by the MI
 
 | City Config | Content | Upstream Source & Attribution | Licence | Status |
 |---|---|---|---|---|
-| `nagpur.json` | 50 junctions, 10 police stations, 5 landmarks, centre/bboxes | Migrated from legacy `data/` repository files (origin not recorded) | Origin not recorded (maintainer to document) | Community config; provenance unverified |
+| `nagpur.json` | 50 junctions (16 key corridors polled), 10 police stations, 5 landmarks, centre/bboxes | Migrated from legacy `data/` repository files (origin not recorded) | Origin not recorded (maintainer to document) | Experimental; provenance unverified (source URLs and geometry checks pending) |
 | `pune.json` | 10 at-grade road-intersection nodes (`junctions`) | [OpenStreetMap](https://www.openstreetmap.org/) (`api.openstreetmap.org/0.6`), `retrievedOn: 2026-11-25` | © OpenStreetMap contributors, **ODbL 1.0** | Experimental (not snapped to TomTom `flowSegmentData`) |
 | `pune.json` | City centre & 5 landmark coordinates (`landmarks`) | [English Wikipedia](https://en.wikipedia.org/) articles linked in `sourceUrl`, `retrievedOn: 2026-11-25` | Wikipedia contributors, **CC BY-SA 4.0** | Experimental |
 | `bengaluru.json` | City centre (`relation/7902476`) & 10 at-grade road-intersection nodes (`junctions`) | [OpenStreetMap](https://www.openstreetmap.org/) (`api.openstreetmap.org/0.6`), `retrievedOn: 2026-11-25` | © OpenStreetMap contributors, **ODbL 1.0** | Experimental (not snapped to TomTom `flowSegmentData`) |

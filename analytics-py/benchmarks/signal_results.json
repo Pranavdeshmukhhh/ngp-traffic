@@ -1,0 +1,1753 @@
+{
+  "benchmark": "single_intersection_signal_control",
+  "simulator_type": "deterministic_synthetic_queue_simulator",
+  "gymnasium_installed": false,
+  "n_seeds": 20,
+  "seeds": [
+    42,
+    43,
+    44,
+    45,
+    46,
+    47,
+    48,
+    49,
+    50,
+    51,
+    52,
+    53,
+    54,
+    55,
+    56,
+    57,
+    58,
+    59,
+    60,
+    61
+  ],
+  "regimes_evaluated": [
+    "balanced",
+    "directional_peak_shift",
+    "lane_capacity_incident"
+  ],
+  "bootstrap_resamples": 2000,
+  "methodology_notes": {
+    "actuation_scope": "QueuePressureActuatedController operates on isolated intersection queue sums (no downstream spillback coupling from neighboring intersections).",
+    "right_censoring": "Episodes terminate at fixed horizon T=360 steps (1800s). Accumulated vehicle-step delay excludes post-horizon delay for queued vehicles (`end_queue_veh`); all comparisons are finite-horizon right-censored at 1800s."
+  },
+  "env_config": {
+    "dt_sec": 5.0,
+    "horizon_steps": 360,
+    "episode_duration_sec": 1800,
+    "saturation_veh_per_step": 3,
+    "incident_capacity_reduction": 0.45,
+    "clearance_steps": 1,
+    "max_queue": 100
+  },
+  "regimes": {
+    "balanced": {
+      "policies": {
+        "fixed_time": {
+          "policy": "fixed_time",
+          "regime": "balanced",
+          "summary": {
+            "avg_queue_length": {
+              "mean": 9.7731,
+              "std": 0.5349,
+              "ci95_low": 9.5307,
+              "ci95_high": 10.0032
+            },
+            "avg_delay_sec_per_veh": {
+              "mean": 16.1901,
+              "std": 0.4522,
+              "ci95_low": 15.9939,
+              "ci95_high": 16.3914
+            },
+            "max_queue_length": {
+              "mean": 12.55,
+              "std": 1.2031,
+              "ci95_low": 12.05,
+              "ci95_high": 13.1
+            },
+            "end_queue_veh": {
+              "mean": 8.8,
+              "std": 3.0265,
+              "ci95_low": 7.5488,
+              "ci95_high": 10.1
+            },
+            "spillback_dropped_veh": {
+              "mean": 0.0,
+              "std": 0.0,
+              "ci95_low": 0.0,
+              "ci95_high": 0.0
+            },
+            "total_departures": {
+              "mean": 1077.15,
+              "std": 36.0101,
+              "ci95_low": 1061.5475,
+              "ci95_high": 1093.405
+            },
+            "phase_switches": {
+              "mean": 51.0,
+              "std": 0.0,
+              "ci95_low": 51.0,
+              "ci95_high": 51.0
+            }
+          },
+          "episodes": [
+            {
+              "seed": 42,
+              "avg_queue_length": 10.2639,
+              "avg_delay_sec_per_veh": 16.826,
+              "max_queue_length": 15,
+              "end_queue_veh": 11,
+              "spillback_dropped_veh": 0,
+              "total_departures": 1087,
+              "total_arrivals": 1098,
+              "phase_switches": 51
+            },
+            {
+              "seed": 43,
+              "avg_queue_length": 10.3556,
+              "avg_delay_sec_per_veh": 16.8231,
+              "max_queue_length": 12,
+              "end_queue_veh": 4,
+              "spillback_dropped_veh": 0,
+              "total_departures": 1104,
+              "total_arrivals": 1108,
+              "phase_switches": 51
+            },
+            {
+              "seed": 44,
+              "avg_queue_length": 9.9778,
+              "avg_delay_sec_per_veh": 16.5225,
+              "max_queue_length": 14,
+              "end_queue_veh": 6,
+              "spillback_dropped_veh": 0,
+              "total_departures": 1081,
+              "total_arrivals": 1087,
+              "phase_switches": 51
+            },
+            {
+              "seed": 45,
+              "avg_queue_length": 8.7167,
+              "avg_delay_sec_per_veh": 15.2035,
+              "max_queue_length": 11,
+              "end_queue_veh": 9,
+              "spillback_dropped_veh": 0,
+              "total_departures": 1023,
+              "total_arrivals": 1032,
+              "phase_switches": 51
+            },
+            {
+              "seed": 46,
+              "avg_queue_length": 9.4278,
+              "avg_delay_sec_per_veh": 15.8155,
+              "max_queue_length": 12,
+              "end_queue_veh": 14,
+              "spillback_dropped_veh": 0,
+              "total_departures": 1059,
+              "total_arrivals": 1073,
+              "phase_switches": 51
+            },
+            {
+              "seed": 47,
+              "avg_queue_length": 10.7111,
+              "avg_delay_sec_per_veh": 16.3667,
+              "max_queue_length": 13,
+              "end_queue_veh": 11,
+              "spillback_dropped_veh": 0,
+              "total_departures": 1167,
+              "total_arrivals": 1178,
+              "phase_switches": 51
+            },
+            {
+              "seed": 48,
+              "avg_queue_length": 9.4444,
+              "avg_delay_sec_per_veh": 15.8287,
+              "max_queue_length": 11,
+              "end_queue_veh": 5,
+              "spillback_dropped_veh": 0,
+              "total_departures": 1069,
+              "total_arrivals": 1074,
+              "phase_switches": 51
+            },
+            {
+              "seed": 49,
+              "avg_queue_length": 9.2194,
+              "avg_delay_sec_per_veh": 16.0649,
+              "max_queue_length": 11,
+              "end_queue_veh": 10,
+              "spillback_dropped_veh": 0,
+              "total_departures": 1023,
+              "total_arrivals": 1033,
+              "phase_switches": 51
+            },
+            {
+              "seed": 50,
+              "avg_queue_length": 9.1361,
+              "avg_delay_sec_per_veh": 15.7368,
+              "max_queue_length": 13,
+              "end_queue_veh": 6,
+              "spillback_dropped_veh": 0,
+              "total_departures": 1039,
+              "total_arrivals": 1045,
+              "phase_switches": 51
+            },
+            {
+              "seed": 51,
+              "avg_queue_length": 9.0222,
+              "avg_delay_sec_per_veh": 15.6455,
+              "max_queue_length": 12,
+              "end_queue_veh": 6,
+              "spillback_dropped_veh": 0,
+              "total_departures": 1032,
+              "total_arrivals": 1038,
+              "phase_switches": 51
+            },
+            {
+              "seed": 52,
+              "avg_queue_length": 9.2972,
+              "avg_delay_sec_per_veh": 15.5241,
+              "max_queue_length": 14,
+              "end_queue_veh": 6,
+              "spillback_dropped_veh": 0,
+              "total_departures": 1072,
+              "total_arrivals": 1078,
+              "phase_switches": 51
+            },
+            {
+              "seed": 53,
+              "avg_queue_length": 9.6722,
+              "avg_delay_sec_per_veh": 16.2407,
+              "max_queue_length": 12,
+              "end_queue_veh": 10,
+              "spillback_dropped_veh": 0,
+              "total_departures": 1062,
+              "total_arrivals": 1072,
+              "phase_switches": 51
+            },
+            {
+              "seed": 54,
+              "avg_queue_length": 9.4028,
+              "avg_delay_sec_per_veh": 15.9369,
+              "max_queue_length": 11,
+              "end_queue_veh": 15,
+              "spillback_dropped_veh": 0,
+              "total_departures": 1047,
+              "total_arrivals": 1062,
+              "phase_switches": 51
+            },
+            {
+              "seed": 55,
+              "avg_queue_length": 10.0917,
+              "avg_delay_sec_per_veh": 16.5287,
+              "max_queue_length": 12,
+              "end_queue_veh": 7,
+              "spillback_dropped_veh": 0,
+              "total_departures": 1092,
+              "total_arrivals": 1099,
+              "phase_switches": 51
+            },
+            {
+              "seed": 56,
+              "avg_queue_length": 10.4222,
+              "avg_delay_sec_per_veh": 16.2989,
+              "max_queue_length": 13,
+              "end_queue_veh": 11,
+              "spillback_dropped_veh": 0,
+              "total_departures": 1140,
+              "total_arrivals": 1151,
+              "phase_switches": 51
+            },
+            {
+              "seed": 57,
+              "avg_queue_length": 10.3056,
+              "avg_delay_sec_per_veh": 16.5625,
+              "max_queue_length": 12,
+              "end_queue_veh": 13,
+              "spillback_dropped_veh": 0,
+              "total_departures": 1107,
+              "total_arrivals": 1120,
+              "phase_switches": 51
+            },
+            {
+              "seed": 58,
+              "avg_queue_length": 9.8444,
+              "avg_delay_sec_per_veh": 16.3469,
+              "max_queue_length": 13,
+              "end_queue_veh": 8,
+              "spillback_dropped_veh": 0,
+              "total_departures": 1076,
+              "total_arrivals": 1084,
+              "phase_switches": 51
+            },
+            {
+              "seed": 59,
+              "avg_queue_length": 10.2,
+              "avg_delay_sec_per_veh": 16.4369,
+              "max_queue_length": 12,
+              "end_queue_veh": 8,
+              "spillback_dropped_veh": 0,
+              "total_departures": 1109,
+              "total_arrivals": 1117,
+              "phase_switches": 51
+            },
+            {
+              "seed": 60,
+              "avg_queue_length": 10.25,
+              "avg_delay_sec_per_veh": 16.9111,
+              "max_queue_length": 15,
+              "end_queue_veh": 10,
+              "spillback_dropped_veh": 0,
+              "total_departures": 1081,
+              "total_arrivals": 1091,
+              "phase_switches": 51
+            },
+            {
+              "seed": 61,
+              "avg_queue_length": 9.7,
+              "avg_delay_sec_per_veh": 16.1816,
+              "max_queue_length": 13,
+              "end_queue_veh": 6,
+              "spillback_dropped_veh": 0,
+              "total_departures": 1073,
+              "total_arrivals": 1079,
+              "phase_switches": 51
+            }
+          ]
+        },
+        "queue_pressure_actuated": {
+          "policy": "queue_pressure_actuated",
+          "regime": "balanced",
+          "summary": {
+            "avg_queue_length": {
+              "mean": 7.1743,
+              "std": 0.6395,
+              "ci95_low": 6.8901,
+              "ci95_high": 7.4474
+            },
+            "avg_delay_sec_per_veh": {
+              "mean": 11.8757,
+              "std": 0.7726,
+              "ci95_low": 11.5225,
+              "ci95_high": 12.2035
+            },
+            "max_queue_length": {
+              "mean": 9.7,
+              "std": 1.2288,
+              "ci95_low": 9.15,
+              "ci95_high": 10.2
+            },
+            "end_queue_veh": {
+              "mean": 7.3,
+              "std": 3.2879,
+              "ci95_low": 5.85,
+              "ci95_high": 8.75
+            },
+            "spillback_dropped_veh": {
+              "mean": 0.0,
+              "std": 0.0,
+              "ci95_low": 0.0,
+              "ci95_high": 0.0
+            },
+            "total_departures": {
+              "mean": 1078.65,
+              "std": 35.4673,
+              "ci95_low": 1063.3988,
+              "ci95_high": 1094.705
+            },
+            "phase_switches": {
+              "mean": 114.05,
+              "std": 1.1608,
+              "ci95_low": 113.55,
+              "ci95_high": 114.55
+            }
+          },
+          "episodes": [
+            {
+              "seed": 42,
+              "avg_queue_length": 7.3694,
+              "avg_delay_sec_per_veh": 12.0811,
+              "max_queue_length": 9,
+              "end_queue_veh": 11,
+              "spillback_dropped_veh": 0,
+              "total_departures": 1087,
+              "total_arrivals": 1098,
+              "phase_switches": 112
+            },
+            {
+              "seed": 43,
+              "avg_queue_length": 7.2028,
+              "avg_delay_sec_per_veh": 11.7013,
+              "max_queue_length": 10,
+              "end_queue_veh": 3,
+              "spillback_dropped_veh": 0,
+              "total_departures": 1105,
+              "total_arrivals": 1108,
+              "phase_switches": 114
+            },
+            {
+              "seed": 44,
+              "avg_queue_length": 7.8472,
+              "avg_delay_sec_per_veh": 12.9945,
+              "max_queue_length": 10,
+              "end_queue_veh": 9,
+              "spillback_dropped_veh": 0,
+              "total_departures": 1078,
+              "total_arrivals": 1087,
+              "phase_switches": 113
+            },
+            {
+              "seed": 45,
+              "avg_queue_length": 6.5278,
+              "avg_delay_sec_per_veh": 11.3857,
+              "max_queue_length": 10,
+              "end_queue_veh": 9,
+              "spillback_dropped_veh": 0,
+              "total_departures": 1023,
+              "total_arrivals": 1032,
+              "phase_switches": 114
+            },
+            {
+              "seed": 46,
+              "avg_queue_length": 7.2528,
+              "avg_delay_sec_per_veh": 12.1668,
+              "max_queue_length": 10,
+              "end_queue_veh": 10,
+              "spillback_dropped_veh": 0,
+              "total_departures": 1063,
+              "total_arrivals": 1073,
+              "phase_switches": 115
+            },
+            {
+              "seed": 47,
+              "avg_queue_length": 8.5639,
+              "avg_delay_sec_per_veh": 13.0857,
+              "max_queue_length": 10,
+              "end_queue_veh": 12,
+              "spillback_dropped_veh": 0,
+              "total_departures": 1166,
+              "total_arrivals": 1178,
+              "phase_switches": 114
+            },
+            {
+              "seed": 48,
+              "avg_queue_length": 6.6417,
+              "avg_delay_sec_per_veh": 11.1313,
+              "max_queue_length": 9,
+              "end_queue_veh": 5,
+              "spillback_dropped_veh": 0,
+              "total_departures": 1069,
+              "total_arrivals": 1074,
+              "phase_switches": 115
+            },
+            {
+              "seed": 49,
+              "avg_queue_length": 5.6528,
+              "avg_delay_sec_per_veh": 9.85,
+              "max_queue_length": 7,
+              "end_queue_veh": 11,
+              "spillback_dropped_veh": 0,
+              "total_departures": 1022,
+              "total_arrivals": 1033,
+              "phase_switches": 114
+            },
+            {
+              "seed": 50,
+              "avg_queue_length": 6.9944,
+              "avg_delay_sec_per_veh": 12.0478,
+              "max_queue_length": 9,
+              "end_queue_veh": 5,
+              "spillback_dropped_veh": 0,
+              "total_departures": 1040,
+              "total_arrivals": 1045,
+              "phase_switches": 115
+            },
+            {
+              "seed": 51,
+              "avg_queue_length": 6.1167,
+              "avg_delay_sec_per_veh": 10.6069,
+              "max_queue_length": 8,
+              "end_queue_veh": 2,
+              "spillback_dropped_veh": 0,
+              "total_departures": 1036,
+              "total_arrivals": 1038,
+              "phase_switches": 116
+            },
+            {
+              "seed": 52,
+              "avg_queue_length": 7.6333,
+              "avg_delay_sec_per_veh": 12.7458,
+              "max_queue_length": 12,
+              "end_queue_veh": 2,
+              "spillback_dropped_veh": 0,
+              "total_departures": 1076,
+              "total_arrivals": 1078,
+              "phase_switches": 114
+            },
+            {
+              "seed": 53,
+              "avg_queue_length": 7.1028,
+              "avg_delay_sec_per_veh": 11.9263,
+              "max_queue_length": 9,
+              "end_queue_veh": 4,
+              "spillback_dropped_veh": 0,
+              "total_departures": 1068,
+              "total_arrivals": 1072,
+              "phase_switches": 114
+            },
+            {
+              "seed": 54,
+              "avg_queue_length": 6.6556,
+              "avg_delay_sec_per_veh": 11.2806,
+              "max_queue_length": 8,
+              "end_queue_veh": 11,
+              "spillback_dropped_veh": 0,
+              "total_departures": 1051,
+              "total_arrivals": 1062,
+              "phase_switches": 115
+            },
+            {
+              "seed": 55,
+              "avg_queue_length": 7.4722,
+              "avg_delay_sec_per_veh": 12.2384,
+              "max_queue_length": 12,
+              "end_queue_veh": 6,
+              "spillback_dropped_veh": 0,
+              "total_departures": 1093,
+              "total_arrivals": 1099,
+              "phase_switches": 114
+            },
+            {
+              "seed": 56,
+              "avg_queue_length": 7.9861,
+              "avg_delay_sec_per_veh": 12.4891,
+              "max_queue_length": 9,
+              "end_queue_veh": 12,
+              "spillback_dropped_veh": 0,
+              "total_departures": 1139,
+              "total_arrivals": 1151,
+              "phase_switches": 115
+            },
+            {
+              "seed": 57,
+              "avg_queue_length": 7.0722,
+              "avg_delay_sec_per_veh": 11.3661,
+              "max_queue_length": 10,
+              "end_queue_veh": 10,
+              "spillback_dropped_veh": 0,
+              "total_departures": 1110,
+              "total_arrivals": 1120,
+              "phase_switches": 113
+            },
+            {
+              "seed": 58,
+              "avg_queue_length": 7.5944,
+              "avg_delay_sec_per_veh": 12.6107,
+              "max_queue_length": 11,
+              "end_queue_veh": 7,
+              "spillback_dropped_veh": 0,
+              "total_departures": 1077,
+              "total_arrivals": 1084,
+              "phase_switches": 116
+            },
+            {
+              "seed": 59,
+              "avg_queue_length": 7.5556,
+              "avg_delay_sec_per_veh": 12.1755,
+              "max_queue_length": 10,
+              "end_queue_veh": 6,
+              "spillback_dropped_veh": 0,
+              "total_departures": 1111,
+              "total_arrivals": 1117,
+              "phase_switches": 114
+            },
+            {
+              "seed": 60,
+              "avg_queue_length": 7.2,
+              "avg_delay_sec_per_veh": 11.879,
+              "max_queue_length": 11,
+              "end_queue_veh": 7,
+              "spillback_dropped_veh": 0,
+              "total_departures": 1084,
+              "total_arrivals": 1091,
+              "phase_switches": 112
+            },
+            {
+              "seed": 61,
+              "avg_queue_length": 7.0444,
+              "avg_delay_sec_per_veh": 11.7516,
+              "max_queue_length": 10,
+              "end_queue_veh": 4,
+              "spillback_dropped_veh": 0,
+              "total_departures": 1075,
+              "total_arrivals": 1079,
+              "phase_switches": 112
+            }
+          ]
+        }
+      },
+      "comparison": {
+        "queue_reduction_pct": 26.59,
+        "delay_reduction_pct": 26.65,
+        "paired_diff_queue_pressure_minus_fixed": {
+          "avg_queue_length": {
+            "mean": -2.5987,
+            "std": 0.453,
+            "ci95_low": -2.7946,
+            "ci95_high": -2.4049
+          },
+          "avg_delay_sec_per_veh": {
+            "mean": -4.3144,
+            "std": 0.783,
+            "ci95_low": -4.6615,
+            "ci95_high": -3.972
+          },
+          "max_queue_length": {
+            "mean": -2.85,
+            "std": 1.3143,
+            "ci95_low": -3.4,
+            "ci95_high": -2.3
+          }
+        }
+      }
+    },
+    "directional_peak_shift": {
+      "policies": {
+        "fixed_time": {
+          "policy": "fixed_time",
+          "regime": "directional_peak_shift",
+          "summary": {
+            "avg_queue_length": {
+              "mean": 16.9351,
+              "std": 2.7244,
+              "ci95_low": 15.7236,
+              "ci95_high": 18.163
+            },
+            "avg_delay_sec_per_veh": {
+              "mean": 27.1366,
+              "std": 3.82,
+              "ci95_low": 25.4377,
+              "ci95_high": 28.8457
+            },
+            "max_queue_length": {
+              "mean": 25.5,
+              "std": 5.5902,
+              "ci95_low": 23.15,
+              "ci95_high": 28.15
+            },
+            "end_queue_veh": {
+              "mean": 20.2,
+              "std": 9.1411,
+              "ci95_low": 16.35,
+              "ci95_high": 24.2
+            },
+            "spillback_dropped_veh": {
+              "mean": 0.0,
+              "std": 0.0,
+              "ci95_low": 0.0,
+              "ci95_high": 0.0
+            },
+            "total_departures": {
+              "mean": 1100.1,
+              "std": 31.4307,
+              "ci95_low": 1085.8475,
+              "ci95_high": 1113.8512
+            },
+            "phase_switches": {
+              "mean": 51.0,
+              "std": 0.0,
+              "ci95_low": 51.0,
+              "ci95_high": 51.0
+            }
+          },
+          "episodes": [
+            {
+              "seed": 42,
+              "avg_queue_length": 14.9472,
+              "avg_delay_sec_per_veh": 24.2606,
+              "max_queue_length": 18,
+              "end_queue_veh": 17,
+              "spillback_dropped_veh": 0,
+              "total_departures": 1092,
+              "total_arrivals": 1109,
+              "phase_switches": 51
+            },
+            {
+              "seed": 43,
+              "avg_queue_length": 13.3278,
+              "avg_delay_sec_per_veh": 21.8289,
+              "max_queue_length": 22,
+              "end_queue_veh": 0,
+              "spillback_dropped_veh": 0,
+              "total_departures": 1099,
+              "total_arrivals": 1099,
+              "phase_switches": 51
+            },
+            {
+              "seed": 44,
+              "avg_queue_length": 18.1528,
+              "avg_delay_sec_per_veh": 28.6623,
+              "max_queue_length": 25,
+              "end_queue_veh": 18,
+              "spillback_dropped_veh": 0,
+              "total_departures": 1122,
+              "total_arrivals": 1140,
+              "phase_switches": 51
+            },
+            {
+              "seed": 45,
+              "avg_queue_length": 12.7083,
+              "avg_delay_sec_per_veh": 21.8481,
+              "max_queue_length": 19,
+              "end_queue_veh": 15,
+              "spillback_dropped_veh": 0,
+              "total_departures": 1032,
+              "total_arrivals": 1047,
+              "phase_switches": 51
+            },
+            {
+              "seed": 46,
+              "avg_queue_length": 17.8528,
+              "avg_delay_sec_per_veh": 28.1639,
+              "max_queue_length": 23,
+              "end_queue_veh": 28,
+              "spillback_dropped_veh": 0,
+              "total_departures": 1113,
+              "total_arrivals": 1141,
+              "phase_switches": 51
+            },
+            {
+              "seed": 47,
+              "avg_queue_length": 21.45,
+              "avg_delay_sec_per_veh": 32.175,
+              "max_queue_length": 33,
+              "end_queue_veh": 26,
+              "spillback_dropped_veh": 0,
+              "total_departures": 1174,
+              "total_arrivals": 1200,
+              "phase_switches": 51
+            },
+            {
+              "seed": 48,
+              "avg_queue_length": 12.8472,
+              "avg_delay_sec_per_veh": 20.8521,
+              "max_queue_length": 17,
+              "end_queue_veh": 17,
+              "spillback_dropped_veh": 0,
+              "total_departures": 1092,
+              "total_arrivals": 1109,
+              "phase_switches": 51
+            },
+            {
+              "seed": 49,
+              "avg_queue_length": 12.7222,
+              "avg_delay_sec_per_veh": 21.4019,
+              "max_queue_length": 19,
+              "end_queue_veh": 15,
+              "spillback_dropped_veh": 0,
+              "total_departures": 1055,
+              "total_arrivals": 1070,
+              "phase_switches": 51
+            },
+            {
+              "seed": 50,
+              "avg_queue_length": 17.2278,
+              "avg_delay_sec_per_veh": 27.7122,
+              "max_queue_length": 34,
+              "end_queue_veh": 18,
+              "spillback_dropped_veh": 0,
+              "total_departures": 1101,
+              "total_arrivals": 1119,
+              "phase_switches": 51
+            },
+            {
+              "seed": 51,
+              "avg_queue_length": 16.4194,
+              "avg_delay_sec_per_veh": 27.4675,
+              "max_queue_length": 22,
+              "end_queue_veh": 9,
+              "spillback_dropped_veh": 0,
+              "total_departures": 1067,
+              "total_arrivals": 1076,
+              "phase_switches": 51
+            },
+            {
+              "seed": 52,
+              "avg_queue_length": 16.9361,
+              "avg_delay_sec_per_veh": 27.9679,
+              "max_queue_length": 24,
+              "end_queue_veh": 23,
+              "spillback_dropped_veh": 0,
+              "total_departures": 1067,
+              "total_arrivals": 1090,
+              "phase_switches": 51
+            },
+            {
+              "seed": 53,
+              "avg_queue_length": 15.9333,
+              "avg_delay_sec_per_veh": 25.722,
+              "max_queue_length": 38,
+              "end_queue_veh": 40,
+              "spillback_dropped_veh": 0,
+              "total_departures": 1075,
+              "total_arrivals": 1115,
+              "phase_switches": 51
+            },
+            {
+              "seed": 54,
+              "avg_queue_length": 14.7194,
+              "avg_delay_sec_per_veh": 23.5721,
+              "max_queue_length": 26,
+              "end_queue_veh": 30,
+              "spillback_dropped_veh": 0,
+              "total_departures": 1094,
+              "total_arrivals": 1124,
+              "phase_switches": 51
+            },
+            {
+              "seed": 55,
+              "avg_queue_length": 18.5278,
+              "avg_delay_sec_per_veh": 29.1521,
+              "max_queue_length": 26,
+              "end_queue_veh": 16,
+              "spillback_dropped_veh": 0,
+              "total_departures": 1128,
+              "total_arrivals": 1144,
+              "phase_switches": 51
+            },
+            {
+              "seed": 56,
+              "avg_queue_length": 22.3694,
+              "avg_delay_sec_per_veh": 34.8917,
+              "max_queue_length": 29,
+              "end_queue_veh": 32,
+              "spillback_dropped_veh": 0,
+              "total_departures": 1122,
+              "total_arrivals": 1154,
+              "phase_switches": 51
+            },
+            {
+              "seed": 57,
+              "avg_queue_length": 17.8444,
+              "avg_delay_sec_per_veh": 28.1261,
+              "max_queue_length": 29,
+              "end_queue_veh": 15,
+              "spillback_dropped_veh": 0,
+              "total_departures": 1127,
+              "total_arrivals": 1142,
+              "phase_switches": 51
+            },
+            {
+              "seed": 58,
+              "avg_queue_length": 18.1139,
+              "avg_delay_sec_per_veh": 28.8285,
+              "max_queue_length": 25,
+              "end_queue_veh": 14,
+              "spillback_dropped_veh": 0,
+              "total_departures": 1117,
+              "total_arrivals": 1131,
+              "phase_switches": 51
+            },
+            {
+              "seed": 59,
+              "avg_queue_length": 17.6306,
+              "avg_delay_sec_per_veh": 27.8622,
+              "max_queue_length": 28,
+              "end_queue_veh": 29,
+              "spillback_dropped_veh": 0,
+              "total_departures": 1110,
+              "total_arrivals": 1139,
+              "phase_switches": 51
+            },
+            {
+              "seed": 60,
+              "avg_queue_length": 20.5806,
+              "avg_delay_sec_per_veh": 33.3739,
+              "max_queue_length": 32,
+              "end_queue_veh": 30,
+              "spillback_dropped_veh": 0,
+              "total_departures": 1080,
+              "total_arrivals": 1110,
+              "phase_switches": 51
+            },
+            {
+              "seed": 61,
+              "avg_queue_length": 18.3917,
+              "avg_delay_sec_per_veh": 28.8622,
+              "max_queue_length": 21,
+              "end_queue_veh": 12,
+              "spillback_dropped_veh": 0,
+              "total_departures": 1135,
+              "total_arrivals": 1147,
+              "phase_switches": 51
+            }
+          ]
+        },
+        "queue_pressure_actuated": {
+          "policy": "queue_pressure_actuated",
+          "regime": "directional_peak_shift",
+          "summary": {
+            "avg_queue_length": {
+              "mean": 7.0421,
+              "std": 0.392,
+              "ci95_low": 6.8621,
+              "ci95_high": 7.2052
+            },
+            "avg_delay_sec_per_veh": {
+              "mean": 11.3125,
+              "std": 0.49,
+              "ci95_low": 11.0947,
+              "ci95_high": 11.5223
+            },
+            "max_queue_length": {
+              "mean": 11.95,
+              "std": 1.4992,
+              "ci95_low": 11.3,
+              "ci95_high": 12.6
+            },
+            "end_queue_veh": {
+              "mean": 7.45,
+              "std": 3.442,
+              "ci95_low": 5.9488,
+              "ci95_high": 9.0
+            },
+            "spillback_dropped_veh": {
+              "mean": 0.0,
+              "std": 0.0,
+              "ci95_low": 0.0,
+              "ci95_high": 0.0
+            },
+            "total_departures": {
+              "mean": 1112.85,
+              "std": 33.788,
+              "ci95_low": 1097.5462,
+              "ci95_high": 1127.7025
+            },
+            "phase_switches": {
+              "mean": 93.55,
+              "std": 2.4592,
+              "ci95_low": 92.45,
+              "ci95_high": 94.65
+            }
+          },
+          "episodes": [
+            {
+              "seed": 42,
+              "avg_queue_length": 6.5028,
+              "avg_delay_sec_per_veh": 10.5546,
+              "max_queue_length": 11,
+              "end_queue_veh": 9,
+              "spillback_dropped_veh": 0,
+              "total_departures": 1100,
+              "total_arrivals": 1109,
+              "phase_switches": 92
+            },
+            {
+              "seed": 43,
+              "avg_queue_length": 6.9917,
+              "avg_delay_sec_per_veh": 11.4513,
+              "max_queue_length": 12,
+              "end_queue_veh": 0,
+              "spillback_dropped_veh": 0,
+              "total_departures": 1099,
+              "total_arrivals": 1099,
+              "phase_switches": 97
+            },
+            {
+              "seed": 44,
+              "avg_queue_length": 7.4361,
+              "avg_delay_sec_per_veh": 11.7412,
+              "max_queue_length": 12,
+              "end_queue_veh": 14,
+              "spillback_dropped_veh": 0,
+              "total_departures": 1126,
+              "total_arrivals": 1140,
+              "phase_switches": 95
+            },
+            {
+              "seed": 45,
+              "avg_queue_length": 6.4944,
+              "avg_delay_sec_per_veh": 11.1652,
+              "max_queue_length": 15,
+              "end_queue_veh": 8,
+              "spillback_dropped_veh": 0,
+              "total_departures": 1039,
+              "total_arrivals": 1047,
+              "phase_switches": 96
+            },
+            {
+              "seed": 46,
+              "avg_queue_length": 6.9722,
+              "avg_delay_sec_per_veh": 10.9991,
+              "max_queue_length": 10,
+              "end_queue_veh": 5,
+              "spillback_dropped_veh": 0,
+              "total_departures": 1136,
+              "total_arrivals": 1141,
+              "phase_switches": 93
+            },
+            {
+              "seed": 47,
+              "avg_queue_length": 7.4944,
+              "avg_delay_sec_per_veh": 11.2417,
+              "max_queue_length": 11,
+              "end_queue_veh": 3,
+              "spillback_dropped_veh": 0,
+              "total_departures": 1197,
+              "total_arrivals": 1200,
+              "phase_switches": 89
+            },
+            {
+              "seed": 48,
+              "avg_queue_length": 7.1139,
+              "avg_delay_sec_per_veh": 11.5464,
+              "max_queue_length": 12,
+              "end_queue_veh": 9,
+              "spillback_dropped_veh": 0,
+              "total_departures": 1100,
+              "total_arrivals": 1109,
+              "phase_switches": 95
+            },
+            {
+              "seed": 49,
+              "avg_queue_length": 6.5667,
+              "avg_delay_sec_per_veh": 11.0467,
+              "max_queue_length": 10,
+              "end_queue_veh": 14,
+              "spillback_dropped_veh": 0,
+              "total_departures": 1056,
+              "total_arrivals": 1070,
+              "phase_switches": 99
+            },
+            {
+              "seed": 50,
+              "avg_queue_length": 6.3194,
+              "avg_delay_sec_per_veh": 10.1653,
+              "max_queue_length": 11,
+              "end_queue_veh": 6,
+              "spillback_dropped_veh": 0,
+              "total_departures": 1113,
+              "total_arrivals": 1119,
+              "phase_switches": 90
+            },
+            {
+              "seed": 51,
+              "avg_queue_length": 6.4444,
+              "avg_delay_sec_per_veh": 10.7807,
+              "max_queue_length": 11,
+              "end_queue_veh": 4,
+              "spillback_dropped_veh": 0,
+              "total_departures": 1072,
+              "total_arrivals": 1076,
+              "phase_switches": 95
+            },
+            {
+              "seed": 52,
+              "avg_queue_length": 6.9917,
+              "avg_delay_sec_per_veh": 11.5459,
+              "max_queue_length": 14,
+              "end_queue_veh": 6,
+              "spillback_dropped_veh": 0,
+              "total_departures": 1084,
+              "total_arrivals": 1090,
+              "phase_switches": 92
+            },
+            {
+              "seed": 53,
+              "avg_queue_length": 6.8083,
+              "avg_delay_sec_per_veh": 10.991,
+              "max_queue_length": 12,
+              "end_queue_veh": 9,
+              "spillback_dropped_veh": 0,
+              "total_departures": 1106,
+              "total_arrivals": 1115,
+              "phase_switches": 92
+            },
+            {
+              "seed": 54,
+              "avg_queue_length": 7.525,
+              "avg_delay_sec_per_veh": 12.0507,
+              "max_queue_length": 14,
+              "end_queue_veh": 10,
+              "spillback_dropped_veh": 0,
+              "total_departures": 1114,
+              "total_arrivals": 1124,
+              "phase_switches": 95
+            },
+            {
+              "seed": 55,
+              "avg_queue_length": 7.3222,
+              "avg_delay_sec_per_veh": 11.521,
+              "max_queue_length": 14,
+              "end_queue_veh": 6,
+              "spillback_dropped_veh": 0,
+              "total_departures": 1138,
+              "total_arrivals": 1144,
+              "phase_switches": 96
+            },
+            {
+              "seed": 56,
+              "avg_queue_length": 7.2139,
+              "avg_delay_sec_per_veh": 11.2522,
+              "max_queue_length": 11,
+              "end_queue_veh": 9,
+              "spillback_dropped_veh": 0,
+              "total_departures": 1145,
+              "total_arrivals": 1154,
+              "phase_switches": 92
+            },
+            {
+              "seed": 57,
+              "avg_queue_length": 7.4528,
+              "avg_delay_sec_per_veh": 11.7469,
+              "max_queue_length": 11,
+              "end_queue_veh": 10,
+              "spillback_dropped_veh": 0,
+              "total_departures": 1132,
+              "total_arrivals": 1142,
+              "phase_switches": 95
+            },
+            {
+              "seed": 58,
+              "avg_queue_length": 7.4278,
+              "avg_delay_sec_per_veh": 11.8214,
+              "max_queue_length": 11,
+              "end_queue_veh": 6,
+              "spillback_dropped_veh": 0,
+              "total_departures": 1125,
+              "total_arrivals": 1131,
+              "phase_switches": 93
+            },
+            {
+              "seed": 59,
+              "avg_queue_length": 7.2111,
+              "avg_delay_sec_per_veh": 11.396,
+              "max_queue_length": 14,
+              "end_queue_veh": 4,
+              "spillback_dropped_veh": 0,
+              "total_departures": 1135,
+              "total_arrivals": 1139,
+              "phase_switches": 91
+            },
+            {
+              "seed": 60,
+              "avg_queue_length": 7.55,
+              "avg_delay_sec_per_veh": 12.2432,
+              "max_queue_length": 13,
+              "end_queue_veh": 6,
+              "spillback_dropped_veh": 0,
+              "total_departures": 1104,
+              "total_arrivals": 1110,
+              "phase_switches": 91
+            },
+            {
+              "seed": 61,
+              "avg_queue_length": 7.0028,
+              "avg_delay_sec_per_veh": 10.9895,
+              "max_queue_length": 10,
+              "end_queue_veh": 11,
+              "spillback_dropped_veh": 0,
+              "total_departures": 1136,
+              "total_arrivals": 1147,
+              "phase_switches": 93
+            }
+          ]
+        }
+      },
+      "comparison": {
+        "queue_reduction_pct": 58.42,
+        "delay_reduction_pct": 58.31,
+        "paired_diff_queue_pressure_minus_fixed": {
+          "avg_queue_length": {
+            "mean": -9.8931,
+            "std": 2.5425,
+            "ci95_low": -10.9938,
+            "ci95_high": -8.7748
+          },
+          "avg_delay_sec_per_veh": {
+            "mean": -15.8241,
+            "std": 3.7728,
+            "ci95_low": -17.4242,
+            "ci95_high": -14.1735
+          },
+          "max_queue_length": {
+            "mean": -13.55,
+            "std": 5.7313,
+            "ci95_low": -16.2,
+            "ci95_high": -11.1
+          }
+        }
+      }
+    },
+    "lane_capacity_incident": {
+      "policies": {
+        "fixed_time": {
+          "policy": "fixed_time",
+          "regime": "lane_capacity_incident",
+          "summary": {
+            "avg_queue_length": {
+              "mean": 16.7469,
+              "std": 3.5854,
+              "ci95_low": 15.1105,
+              "ci95_high": 18.4603
+            },
+            "avg_delay_sec_per_veh": {
+              "mean": 27.623,
+              "std": 5.2161,
+              "ci95_low": 25.211,
+              "ci95_high": 30.1075
+            },
+            "max_queue_length": {
+              "mean": 21.4,
+              "std": 5.0239,
+              "ci95_low": 19.1,
+              "ci95_high": 23.5512
+            },
+            "end_queue_veh": {
+              "mean": 13.7,
+              "std": 9.3333,
+              "ci95_low": 9.85,
+              "ci95_high": 18.3
+            },
+            "spillback_dropped_veh": {
+              "mean": 0.0,
+              "std": 0.0,
+              "ci95_low": 0.0,
+              "ci95_high": 0.0
+            },
+            "total_departures": {
+              "mean": 1073.25,
+              "std": 35.7727,
+              "ci95_low": 1058.2975,
+              "ci95_high": 1089.81
+            },
+            "phase_switches": {
+              "mean": 51.0,
+              "std": 0.0,
+              "ci95_low": 51.0,
+              "ci95_high": 51.0
+            }
+          },
+          "episodes": [
+            {
+              "seed": 42,
+              "avg_queue_length": 14.7111,
+              "avg_delay_sec_per_veh": 24.2713,
+              "max_queue_length": 20,
+              "end_queue_veh": 5,
+              "spillback_dropped_veh": 0,
+              "total_departures": 1086,
+              "total_arrivals": 1091,
+              "phase_switches": 51
+            },
+            {
+              "seed": 43,
+              "avg_queue_length": 18.9944,
+              "avg_delay_sec_per_veh": 30.8853,
+              "max_queue_length": 24,
+              "end_queue_veh": 6,
+              "spillback_dropped_veh": 0,
+              "total_departures": 1101,
+              "total_arrivals": 1107,
+              "phase_switches": 51
+            },
+            {
+              "seed": 44,
+              "avg_queue_length": 12.1444,
+              "avg_delay_sec_per_veh": 20.2971,
+              "max_queue_length": 16,
+              "end_queue_veh": 7,
+              "spillback_dropped_veh": 0,
+              "total_departures": 1070,
+              "total_arrivals": 1077,
+              "phase_switches": 51
+            },
+            {
+              "seed": 45,
+              "avg_queue_length": 11.95,
+              "avg_delay_sec_per_veh": 20.8835,
+              "max_queue_length": 13,
+              "end_queue_veh": 7,
+              "spillback_dropped_veh": 0,
+              "total_departures": 1023,
+              "total_arrivals": 1030,
+              "phase_switches": 51
+            },
+            {
+              "seed": 46,
+              "avg_queue_length": 17.2139,
+              "avg_delay_sec_per_veh": 28.8233,
+              "max_queue_length": 27,
+              "end_queue_veh": 10,
+              "spillback_dropped_veh": 0,
+              "total_departures": 1065,
+              "total_arrivals": 1075,
+              "phase_switches": 51
+            },
+            {
+              "seed": 47,
+              "avg_queue_length": 23.6833,
+              "avg_delay_sec_per_veh": 36.25,
+              "max_queue_length": 28,
+              "end_queue_veh": 7,
+              "spillback_dropped_veh": 0,
+              "total_departures": 1169,
+              "total_arrivals": 1176,
+              "phase_switches": 51
+            },
+            {
+              "seed": 48,
+              "avg_queue_length": 17.8778,
+              "avg_delay_sec_per_veh": 29.6044,
+              "max_queue_length": 21,
+              "end_queue_veh": 36,
+              "spillback_dropped_veh": 0,
+              "total_departures": 1051,
+              "total_arrivals": 1087,
+              "phase_switches": 51
+            },
+            {
+              "seed": 49,
+              "avg_queue_length": 14.9361,
+              "avg_delay_sec_per_veh": 26.0261,
+              "max_queue_length": 18,
+              "end_queue_veh": 7,
+              "spillback_dropped_veh": 0,
+              "total_departures": 1026,
+              "total_arrivals": 1033,
+              "phase_switches": 51
+            },
+            {
+              "seed": 50,
+              "avg_queue_length": 13.6889,
+              "avg_delay_sec_per_veh": 23.4667,
+              "max_queue_length": 15,
+              "end_queue_veh": 16,
+              "spillback_dropped_veh": 0,
+              "total_departures": 1034,
+              "total_arrivals": 1050,
+              "phase_switches": 51
+            },
+            {
+              "seed": 51,
+              "avg_queue_length": 16.45,
+              "avg_delay_sec_per_veh": 28.2538,
+              "max_queue_length": 21,
+              "end_queue_veh": 13,
+              "spillback_dropped_veh": 0,
+              "total_departures": 1035,
+              "total_arrivals": 1048,
+              "phase_switches": 51
+            },
+            {
+              "seed": 52,
+              "avg_queue_length": 15.0833,
+              "avg_delay_sec_per_veh": 25.0924,
+              "max_queue_length": 22,
+              "end_queue_veh": 8,
+              "spillback_dropped_veh": 0,
+              "total_departures": 1074,
+              "total_arrivals": 1082,
+              "phase_switches": 51
+            },
+            {
+              "seed": 53,
+              "avg_queue_length": 13.7194,
+              "avg_delay_sec_per_veh": 22.9721,
+              "max_queue_length": 17,
+              "end_queue_veh": 23,
+              "spillback_dropped_veh": 0,
+              "total_departures": 1052,
+              "total_arrivals": 1075,
+              "phase_switches": 51
+            },
+            {
+              "seed": 54,
+              "avg_queue_length": 13.6722,
+              "avg_delay_sec_per_veh": 23.108,
+              "max_queue_length": 15,
+              "end_queue_veh": 8,
+              "spillback_dropped_veh": 0,
+              "total_departures": 1057,
+              "total_arrivals": 1065,
+              "phase_switches": 51
+            },
+            {
+              "seed": 55,
+              "avg_queue_length": 16.9611,
+              "avg_delay_sec_per_veh": 27.9323,
+              "max_queue_length": 28,
+              "end_queue_veh": 9,
+              "spillback_dropped_veh": 0,
+              "total_departures": 1084,
+              "total_arrivals": 1093,
+              "phase_switches": 51
+            },
+            {
+              "seed": 56,
+              "avg_queue_length": 17.0861,
+              "avg_delay_sec_per_veh": 26.7901,
+              "max_queue_length": 25,
+              "end_queue_veh": 12,
+              "spillback_dropped_veh": 0,
+              "total_departures": 1136,
+              "total_arrivals": 1148,
+              "phase_switches": 51
+            },
+            {
+              "seed": 57,
+              "avg_queue_length": 18.4167,
+              "avg_delay_sec_per_veh": 29.5455,
+              "max_queue_length": 27,
+              "end_queue_veh": 11,
+              "spillback_dropped_veh": 0,
+              "total_departures": 1111,
+              "total_arrivals": 1122,
+              "phase_switches": 51
+            },
+            {
+              "seed": 58,
+              "avg_queue_length": 18.3528,
+              "avg_delay_sec_per_veh": 30.447,
+              "max_queue_length": 21,
+              "end_queue_veh": 25,
+              "spillback_dropped_veh": 0,
+              "total_departures": 1060,
+              "total_arrivals": 1085,
+              "phase_switches": 51
+            },
+            {
+              "seed": 59,
+              "avg_queue_length": 25.6167,
+              "avg_delay_sec_per_veh": 40.5898,
+              "max_queue_length": 29,
+              "end_queue_veh": 38,
+              "spillback_dropped_veh": 0,
+              "total_departures": 1098,
+              "total_arrivals": 1136,
+              "phase_switches": 51
+            },
+            {
+              "seed": 60,
+              "avg_queue_length": 21.3972,
+              "avg_delay_sec_per_veh": 35.3998,
+              "max_queue_length": 26,
+              "end_queue_veh": 15,
+              "spillback_dropped_veh": 0,
+              "total_departures": 1073,
+              "total_arrivals": 1088,
+              "phase_switches": 51
+            },
+            {
+              "seed": 61,
+              "avg_queue_length": 12.9833,
+              "avg_delay_sec_per_veh": 21.8207,
+              "max_queue_length": 15,
+              "end_queue_veh": 11,
+              "spillback_dropped_veh": 0,
+              "total_departures": 1060,
+              "total_arrivals": 1071,
+              "phase_switches": 51
+            }
+          ]
+        },
+        "queue_pressure_actuated": {
+          "policy": "queue_pressure_actuated",
+          "regime": "lane_capacity_incident",
+          "summary": {
+            "avg_queue_length": {
+              "mean": 14.4762,
+              "std": 3.3804,
+              "ci95_low": 12.9769,
+              "ci95_high": 16.0213
+            },
+            "avg_delay_sec_per_veh": {
+              "mean": 23.853,
+              "std": 4.8626,
+              "ci95_low": 21.6452,
+              "ci95_high": 26.0717
+            },
+            "max_queue_length": {
+              "mean": 15.7,
+              "std": 3.363,
+              "ci95_low": 14.2,
+              "ci95_high": 17.2
+            },
+            "end_queue_veh": {
+              "mean": 13.1,
+              "std": 7.4626,
+              "ci95_low": 9.85,
+              "ci95_high": 16.4
+            },
+            "spillback_dropped_veh": {
+              "mean": 0.0,
+              "std": 0.0,
+              "ci95_low": 0.0,
+              "ci95_high": 0.0
+            },
+            "total_departures": {
+              "mean": 1073.85,
+              "std": 36.2123,
+              "ci95_low": 1058.6438,
+              "ci95_high": 1090.2538
+            },
+            "phase_switches": {
+              "mean": 101.85,
+              "std": 3.0046,
+              "ci95_low": 100.5,
+              "ci95_high": 103.2
+            }
+          },
+          "episodes": [
+            {
+              "seed": 42,
+              "avg_queue_length": 11.5111,
+              "avg_delay_sec_per_veh": 18.9918,
+              "max_queue_length": 17,
+              "end_queue_veh": 8,
+              "spillback_dropped_veh": 0,
+              "total_departures": 1083,
+              "total_arrivals": 1091,
+              "phase_switches": 104
+            },
+            {
+              "seed": 43,
+              "avg_queue_length": 16.8333,
+              "avg_delay_sec_per_veh": 27.3713,
+              "max_queue_length": 19,
+              "end_queue_veh": 7,
+              "spillback_dropped_veh": 0,
+              "total_departures": 1100,
+              "total_arrivals": 1107,
+              "phase_switches": 100
+            },
+            {
+              "seed": 44,
+              "avg_queue_length": 12.1111,
+              "avg_delay_sec_per_veh": 20.2414,
+              "max_queue_length": 14,
+              "end_queue_veh": 10,
+              "spillback_dropped_veh": 0,
+              "total_departures": 1067,
+              "total_arrivals": 1077,
+              "phase_switches": 108
+            },
+            {
+              "seed": 45,
+              "avg_queue_length": 8.5639,
+              "avg_delay_sec_per_veh": 14.966,
+              "max_queue_length": 10,
+              "end_queue_veh": 4,
+              "spillback_dropped_veh": 0,
+              "total_departures": 1026,
+              "total_arrivals": 1030,
+              "phase_switches": 106
+            },
+            {
+              "seed": 46,
+              "avg_queue_length": 13.3556,
+              "avg_delay_sec_per_veh": 22.3628,
+              "max_queue_length": 18,
+              "end_queue_veh": 9,
+              "spillback_dropped_veh": 0,
+              "total_departures": 1066,
+              "total_arrivals": 1075,
+              "phase_switches": 101
+            },
+            {
+              "seed": 47,
+              "avg_queue_length": 24.2028,
+              "avg_delay_sec_per_veh": 37.0451,
+              "max_queue_length": 23,
+              "end_queue_veh": 10,
+              "spillback_dropped_veh": 0,
+              "total_departures": 1166,
+              "total_arrivals": 1176,
+              "phase_switches": 100
+            },
+            {
+              "seed": 48,
+              "avg_queue_length": 12.4444,
+              "avg_delay_sec_per_veh": 20.6072,
+              "max_queue_length": 14,
+              "end_queue_veh": 25,
+              "spillback_dropped_veh": 0,
+              "total_departures": 1062,
+              "total_arrivals": 1087,
+              "phase_switches": 102
+            },
+            {
+              "seed": 49,
+              "avg_queue_length": 13.3111,
+              "avg_delay_sec_per_veh": 23.1946,
+              "max_queue_length": 15,
+              "end_queue_veh": 8,
+              "spillback_dropped_veh": 0,
+              "total_departures": 1025,
+              "total_arrivals": 1033,
+              "phase_switches": 102
+            },
+            {
+              "seed": 50,
+              "avg_queue_length": 12.8972,
+              "avg_delay_sec_per_veh": 22.1095,
+              "max_queue_length": 13,
+              "end_queue_veh": 22,
+              "spillback_dropped_veh": 0,
+              "total_departures": 1028,
+              "total_arrivals": 1050,
+              "phase_switches": 103
+            },
+            {
+              "seed": 51,
+              "avg_queue_length": 13.2028,
+              "avg_delay_sec_per_veh": 22.6765,
+              "max_queue_length": 12,
+              "end_queue_veh": 12,
+              "spillback_dropped_veh": 0,
+              "total_departures": 1036,
+              "total_arrivals": 1048,
+              "phase_switches": 101
+            },
+            {
+              "seed": 52,
+              "avg_queue_length": 14.5,
+              "avg_delay_sec_per_veh": 24.122,
+              "max_queue_length": 18,
+              "end_queue_veh": 8,
+              "spillback_dropped_veh": 0,
+              "total_departures": 1074,
+              "total_arrivals": 1082,
+              "phase_switches": 105
+            },
+            {
+              "seed": 53,
+              "avg_queue_length": 13.8417,
+              "avg_delay_sec_per_veh": 23.1767,
+              "max_queue_length": 13,
+              "end_queue_veh": 24,
+              "spillback_dropped_veh": 0,
+              "total_departures": 1051,
+              "total_arrivals": 1075,
+              "phase_switches": 102
+            },
+            {
+              "seed": 54,
+              "avg_queue_length": 11.3194,
+              "avg_delay_sec_per_veh": 19.1315,
+              "max_queue_length": 13,
+              "end_queue_veh": 5,
+              "spillback_dropped_veh": 0,
+              "total_departures": 1060,
+              "total_arrivals": 1065,
+              "phase_switches": 106
+            },
+            {
+              "seed": 55,
+              "avg_queue_length": 18.3389,
+              "avg_delay_sec_per_veh": 30.2013,
+              "max_queue_length": 21,
+              "end_queue_veh": 5,
+              "spillback_dropped_veh": 0,
+              "total_departures": 1088,
+              "total_arrivals": 1093,
+              "phase_switches": 102
+            },
+            {
+              "seed": 56,
+              "avg_queue_length": 16.1944,
+              "avg_delay_sec_per_veh": 25.392,
+              "max_queue_length": 14,
+              "end_queue_veh": 5,
+              "spillback_dropped_veh": 0,
+              "total_departures": 1143,
+              "total_arrivals": 1148,
+              "phase_switches": 103
+            },
+            {
+              "seed": 57,
+              "avg_queue_length": 16.6722,
+              "avg_delay_sec_per_veh": 26.7469,
+              "max_queue_length": 19,
+              "end_queue_veh": 18,
+              "spillback_dropped_veh": 0,
+              "total_departures": 1104,
+              "total_arrivals": 1122,
+              "phase_switches": 100
+            },
+            {
+              "seed": 58,
+              "avg_queue_length": 12.9472,
+              "avg_delay_sec_per_veh": 21.4793,
+              "max_queue_length": 13,
+              "end_queue_veh": 24,
+              "spillback_dropped_veh": 0,
+              "total_departures": 1061,
+              "total_arrivals": 1085,
+              "phase_switches": 99
+            },
+            {
+              "seed": 59,
+              "avg_queue_length": 18.2222,
+              "avg_delay_sec_per_veh": 28.8732,
+              "max_queue_length": 17,
+              "end_queue_veh": 24,
+              "spillback_dropped_veh": 0,
+              "total_departures": 1112,
+              "total_arrivals": 1136,
+              "phase_switches": 95
+            },
+            {
+              "seed": 60,
+              "avg_queue_length": 17.5889,
+              "avg_delay_sec_per_veh": 29.0993,
+              "max_queue_length": 19,
+              "end_queue_veh": 22,
+              "spillback_dropped_veh": 0,
+              "total_departures": 1066,
+              "total_arrivals": 1088,
+              "phase_switches": 97
+            },
+            {
+              "seed": 61,
+              "avg_queue_length": 11.4667,
+              "avg_delay_sec_per_veh": 19.2717,
+              "max_queue_length": 12,
+              "end_queue_veh": 12,
+              "spillback_dropped_veh": 0,
+              "total_departures": 1059,
+              "total_arrivals": 1071,
+              "phase_switches": 101
+            }
+          ]
+        }
+      },
+      "comparison": {
+        "queue_reduction_pct": 13.56,
+        "delay_reduction_pct": 13.65,
+        "paired_diff_queue_pressure_minus_fixed": {
+          "avg_queue_length": {
+            "mean": -2.2707,
+            "std": 2.1688,
+            "ci95_low": -3.2607,
+            "ci95_high": -1.3189
+          },
+          "avg_delay_sec_per_veh": {
+            "mean": -3.77,
+            "std": 3.5419,
+            "ci95_low": -5.3672,
+            "ci95_high": -2.1918
+          },
+          "max_queue_length": {
+            "mean": -5.7,
+            "std": 3.0183,
+            "ci95_low": -7.1,
+            "ci95_high": -4.4
+          }
+        }
+      }
+    }
+  }
+}

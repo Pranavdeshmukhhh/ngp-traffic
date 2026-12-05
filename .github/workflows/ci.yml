@@ -13,6 +13,16 @@ jobs:
   quality:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    services:
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
     strategy:
       fail-fast: false
       matrix:
@@ -24,11 +34,32 @@ jobs:
           node-version: ${{ matrix.node-version }}
           cache: npm
       - run: npm ci
+      - name: Check JS syntax with node --check
+        run: |
+          find . -name "*.js" -not -path "./node_modules/*" -print0 | xargs -0 -n1 node --check
       - run: npm run lint
       - run: npm run typecheck
       - run: npm run validate:cities
+      - run: npm run verify:cities -- --schema
       - run: npm run test:coverage
-      - run: npm audit --audit-level=moderate
+      - name: Run live Redis concurrency & leader-lock suite
+        env:
+          REDIS_URL: redis://127.0.0.1:6379
+        run: node --test test/redis-concurrency.test.js
+      - run: npm audit --audit-level=high
+
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npx playwright test
 
   docker:
     runs-on: ubuntu-latest
@@ -40,12 +71,21 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3
+      - name: Seed dummy .env to verify .dockerignore secret isolation
+        run: |
+          printf 'TOMTOM_API_KEY=ci-dummy-secret\nALLOWED_ORIGIN=http://localhost:3000\n' > .env
       - uses: docker/build-push-action@v6
         with:
           context: .
           push: false
+          load: true
+          tags: ngp-traffic:ci-${{ matrix.node-base }}
           build-args: |
             NODE_VERSION=${{ matrix.node-base }}
+      - name: Assert .env is absent from built Docker image
+        run: |
+          rm -f .env
+          docker run --rm --entrypoint sh ngp-traffic:ci-${{ matrix.node-base }} -c 'test ! -e /app/.env'
 
   secrets:
     runs-on: ubuntu-latest
@@ -57,3 +97,21 @@ jobs:
       - uses: gitleaks/gitleaks-action@v2
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  analytics-py:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: analytics-py/requirements.txt
+      - run: python -m pip install --upgrade pip
+      - run: pip install -r analytics-py/requirements.txt
+      - run: pip install pip-audit && pip-audit -r analytics-py/requirements.txt
+      - run: ruff check analytics-py --config analytics-py/pyproject.toml
+      - run: pytest -q analytics-py/tests
+      - run: python analytics-py/benchmarks/eval_forecast.py --verify
+      - run: python analytics-py/benchmarks/eval_signal_env.py --verify

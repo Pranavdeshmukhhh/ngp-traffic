@@ -23,6 +23,7 @@ const { getCity, hasCity } = require('../src/cityRegistry');
 
 const TEST_TOMTOM_KEY = 'mock_tomtom_key_99999';
 
+/** @param {unknown} body */
 function makeJsonResponse(body, status = 200) {
   return new Response(JSON.stringify(body), {
     status,
@@ -67,7 +68,9 @@ test('Integration suite: routes, mocked upstreams, failure paths, rate limits & 
 
     const body = await res.json();
     assert.deepEqual(Object.keys(body).sort(), [
+      'budgetPersistenceDegraded',
       'city',
+      'collectorActive',
       'defaultCityId',
       'flowIntervalMs',
       'lastSuccessAt',
@@ -131,7 +134,8 @@ test('Integration suite: routes, mocked upstreams, failure paths, rate limits & 
     assert.ok(okMetrics.pollSchedule);
     assert.equal(typeof okMetrics.pollSchedule.perCityIncidentsIntervalMs, 'number');
     assert.equal('incidentsIntervalMs' in okMetrics.pollSchedule, false);
-    assert.equal(okMetrics.maxActiveCities, 1);
+    assert.equal('maxActiveCities' in okMetrics, false);
+    assert.equal(typeof okMetrics.collectorActive, 'boolean');
     assert.equal(typeof okMetrics.metrics.p95LatencyMs, 'number');
     assert.ok(okMetrics.metrics.trafficTileCache);
     assert.ok(okMetrics.metrics.upstreamToday);
@@ -506,7 +510,7 @@ test('Integration suite: routes, mocked upstreams, failure paths, rate limits & 
         'status'
       ]);
     }
-    const puneSummary = citiesBody.cities.find((c) => c.id === 'pune');
+    const puneSummary = citiesBody.cities.find((/** @type {any} */ c) => c.id === 'pune');
     assert.deepEqual(puneSummary, {
       id: 'pune',
       name: 'Pune',
@@ -574,7 +578,8 @@ test('Integration suite: routes, mocked upstreams, failure paths, rate limits & 
     assert.equal((await traversalStateRes.text()).includes('passwd'), false);
 
     // Unknown ?city= consumes 0 upstream quota across /api/search, /api/route, /api/health, /tiles/basemap, /tiles/traffic
-    let fetchedUrls = [];
+    /** @type {string[]} */
+    const fetchedUrls = [];
     setTestOverrides({
       config: { tomtomApiKey: TEST_TOMTOM_KEY },
       fetch: async (url) => {
@@ -744,6 +749,348 @@ test('Integration suite: routes, mocked upstreams, failure paths, rate limits & 
     assert.equal(getActiveTimerCount(), 3);
     stopPollingLoops();
     assert.equal(getActiveTimerCount(), 0);
+  });
+
+  await t.test('Partial-flow polling retains prior junction readings and reports degraded/stale feedHealth', async () => {
+    resetStateForTests();
+    let mode = 'all_ok';
+    const keyPoints = /** @type {NonNullable<ReturnType<typeof getCity>>} */ (getCity('nagpur'))
+      .junctions.filter((j) => j.key === true)
+      .slice(0, 2)
+      .map((j) => `point=${j.lat},${j.lng}`);
+
+    setTestOverrides({
+      config: { tomtomApiKey: TEST_TOMTOM_KEY },
+      fetch: async (url) => {
+        const u = String(url);
+        if (u.includes('api.open-meteo.com')) {
+          return makeJsonResponse({
+            current: { temperature_2m: 30, precipitation: 0, weather_code: 0 }
+          });
+        }
+        if (u.includes('incidentDetails')) {
+          return makeJsonResponse({ incidents: [] });
+        }
+        if (u.includes('flowSegmentData')) {
+          if (mode === 'all_fail') {
+            return new Response('all down', { status: 500 });
+          }
+          if (mode === 'partial_2_ok') {
+            // Only the first 2 key junctions succeed; the other 14 fail
+            const keep = keyPoints.some((pt) => u.includes(pt));
+            if (!keep) {
+              return new Response('partial failure', { status: 500 });
+            }
+            return makeJsonResponse({
+              flowSegmentData: {
+                currentSpeed: 18,
+                freeFlowSpeed: 50,
+                currentTravelTime: 210,
+                freeFlowTravelTime: 100,
+                confidence: 0.9,
+                roadClosure: false
+              }
+            });
+          }
+          return makeJsonResponse({
+            flowSegmentData: {
+              currentSpeed: 32,
+              freeFlowSpeed: 50,
+              currentTravelTime: 140,
+              freeFlowTravelTime: 100,
+              confidence: 0.85,
+              roadClosure: false
+            }
+          });
+        }
+        return makeJsonResponse({});
+      }
+    });
+
+    // Poll 1: 16/16 succeed -> healthy (100%)
+    await refreshCityState('nagpur', { forceFlow: true, forceIncidents: true, forceWeather: true });
+    const s1 = await (await fetch(`${baseUrl}/api/state?city=nagpur`)).json();
+    assert.equal(s1.junctions.length, 16);
+    assert.equal(s1.junctions.every((/** @type {any} */ j) => j.stale === false), true);
+    assert.ok(s1.freshnessThresholdsMs);
+    assert.deepEqual(s1.feedHealth, {
+      status: 'healthy',
+      freshCount: 16,
+      totalMonitored: 16,
+      completenessPct: 100,
+      incidentsStale: false,
+      incidentsStatus: 'ok'
+    });
+
+    // Poll 2: 2/16 succeed, 14/16 fail -> all 16 retained, 14 marked stale with prior speed 32, feedHealth degraded
+    mode = 'partial_2_ok';
+    await refreshCityState('nagpur', { forceFlow: true });
+    const s2 = await (await fetch(`${baseUrl}/api/state?city=nagpur`)).json();
+    assert.equal(s2.junctions.length, 16);
+    const freshJ = s2.junctions.filter((/** @type {any} */ j) => j.stale === false);
+    const staleJ = s2.junctions.filter((/** @type {any} */ j) => j.stale === true);
+    assert.equal(freshJ.length, 2);
+    assert.equal(staleJ.length, 14);
+    assert.equal(freshJ.every((/** @type {any} */ j) => j.currentSpeed === 18), true);
+    assert.equal(staleJ.every((/** @type {any} */ j) => j.currentSpeed === 32), true);
+    assert.deepEqual(s2.feedHealth, {
+      status: 'degraded',
+      freshCount: 2,
+      totalMonitored: 16,
+      completenessPct: 13,
+      incidentsStale: false,
+      incidentsStatus: 'ok'
+    });
+
+    // Poll 3: 0/16 succeed -> all 16 prior readings STILL retained, marked stale, feedHealth stale
+    // Also verify retained 80%-congestion stale readings CANNOT produce actionable HIGH alerts!
+    mode = 'all_fail';
+    await refreshCityState('nagpur', { forceFlow: true });
+    const s3 = await (await fetch(`${baseUrl}/api/state?city=nagpur`)).json();
+    assert.equal(s3.junctions.length, 16);
+    assert.equal(s3.junctions.every((/** @type {any} */ j) => j.stale === true), true);
+    assert.deepEqual(s3.feedHealth, {
+      status: 'stale',
+      freshCount: 0,
+      totalMonitored: 16,
+      completenessPct: 0,
+      incidentsStale: false,
+      incidentsStatus: 'ok'
+    });
+    assert.equal(s3.predictions.some((/** @type {any} */ p) => p.severity === 'HIGH'), false);
+    assert.equal(s3.predictions.every((/** @type {any} */ p) => p.stale === true && p.severity === 'LOW'), true);
+    assert.equal(s3.predictions.every((/** @type {any} */ p) => Number.isInteger(p.ageSec)), true);
+  });
+
+  await t.test('Stale 80%-congestion reading is downgraded to LOW with stale metadata and ageSec', async () => {
+    resetStateForTests();
+    let failNow = false;
+    setTestOverrides({
+      config: { tomtomApiKey: TEST_TOMTOM_KEY },
+      fetch: async (url) => {
+        const u = String(url);
+        if (u.includes('api.open-meteo.com')) {
+          return makeJsonResponse({ current: { temperature_2m: 28, precipitation: 0, weather_code: 0 } });
+        }
+        if (u.includes('incidentDetails')) {
+          return makeJsonResponse({ incidents: [] });
+        }
+        if (u.includes('flowSegmentData')) {
+          if (failNow) return new Response('down', { status: 500 });
+          return makeJsonResponse({
+            flowSegmentData: {
+              currentSpeed: 10,
+              freeFlowSpeed: 50,
+              currentTravelTime: 250,
+              freeFlowTravelTime: 100,
+              confidence: 0.95,
+              roadClosure: false
+            }
+          });
+        }
+        return makeJsonResponse({});
+      }
+    });
+
+    await refreshCityState('nagpur', { forceFlow: true, forceIncidents: true, forceWeather: true });
+    const freshState = await (await fetch(`${baseUrl}/api/state?city=nagpur`)).json();
+    assert.equal(freshState.predictions.some((/** @type {any} */ p) => p.severity === 'HIGH'), true);
+
+    failNow = true;
+    await refreshCityState('nagpur', { forceFlow: true });
+    const staleState = await (await fetch(`${baseUrl}/api/state?city=nagpur`)).json();
+    assert.equal(
+      staleState.predictions.some((/** @type {any} */ p) => p.severity === 'HIGH' || p.severity === 'MEDIUM'),
+      false
+    );
+    assert.equal(staleState.predictions.length, 16);
+    assert.equal(staleState.predictions[0].stale, true);
+    assert.equal(staleState.predictions[0].severity, 'LOW');
+    assert.equal(typeof staleState.predictions[0].ageSec, 'number');
+    assert.match(staleState.predictions[0].reason, /^Stale reading \(last updated /);
+  });
+
+  await t.test('Incident-poll quota exhaustion preserves prior incidents and marks incidentsStatus quota_paused', async () => {
+    resetStateForTests();
+    setTestOverrides({
+      config: { tomtomApiKey: TEST_TOMTOM_KEY, dailyTomTomNonTileBudget: 20 },
+      fetch: async (url) => {
+        const u = String(url);
+        if (u.includes('api.open-meteo.com')) {
+          return makeJsonResponse({ current: { temperature_2m: 29, precipitation: 0, weather_code: 0 } });
+        }
+        if (u.includes('incidentDetails')) {
+          return makeJsonResponse({
+            incidents: [
+              {
+                geometry: { type: 'Point', coordinates: [79.0882, 21.1458] },
+                properties: {
+                  id: 'inc-preserve-1',
+                  iconCategory: 1,
+                  magnitudeOfDelay: 3,
+                  events: [{ description: 'Preserved crash' }],
+                  from: 'Variety Square',
+                  to: 'Sitabuldi',
+                  delay: 180,
+                  length: 120
+                }
+              }
+            ]
+          });
+        }
+        if (u.includes('flowSegmentData')) {
+          return makeJsonResponse({
+            flowSegmentData: {
+              currentSpeed: 30,
+              freeFlowSpeed: 50,
+              confidence: 0.9,
+              roadClosure: false
+            }
+          });
+        }
+        return makeJsonResponse({});
+      }
+    });
+
+    await refreshCityState('nagpur', { forceFlow: true, forceIncidents: true, forceWeather: true });
+    const s1 = await (await fetch(`${baseUrl}/api/state?city=nagpur`)).json();
+    assert.equal(s1.incidents.length, 1);
+    assert.equal(s1.incidents[0].id, 'inc-preserve-1');
+    const firstIncidentTs = s1.lastSuccessAt.incidents;
+    assert.ok(firstIncidentTs);
+    assert.equal(s1.feedHealth.incidentsStatus, 'ok');
+    assert.equal(s1.feedHealth.incidentsStale, false);
+
+    // Exhaust non-tile quota right up to active limit so next incident poll hits quota_exhausted
+    const snapBefore = upstreamBudget.snapshot();
+    const remaining = snapBefore.limits.tomtomNonTile - snapBefore.tomtomNonTile;
+    if (remaining > 0) {
+      assert.equal(upstreamBudget.tryConsume('tomtomNonTile', remaining), true);
+    }
+
+    await refreshCityState('nagpur', { forceIncidents: true });
+    const s2 = await (await fetch(`${baseUrl}/api/state?city=nagpur`)).json();
+    assert.equal(s2.incidents.length, 1);
+    assert.equal(s2.incidents[0].id, 'inc-preserve-1');
+    assert.equal(s2.lastSuccessAt.incidents, firstIncidentTs);
+    assert.equal(s2.staleSources.includes('incidents'), true);
+    assert.equal(s2.feedHealth.incidentsStale, true);
+    assert.equal(s2.feedHealth.incidentsStatus, 'quota_paused');
+  });
+
+  await t.test('Collector heartbeat activates polling flag and health reports budgetPersistenceDegraded', async () => {
+    resetStateForTests();
+    setTestOverrides({
+      config: { collectorToken: 'secret-collector-token', tomtomApiKey: '' },
+      fetch: async () =>
+        makeJsonResponse({ current: { temperature_2m: 28, precipitation: 0, weather_code: 0 } })
+    });
+
+    const unauthorized = await fetch(`${baseUrl}/api/collector/heartbeat`, { method: 'POST' });
+    assert.equal(unauthorized.status, 401);
+
+    const authorized = await fetch(`${baseUrl}/api/collector/heartbeat`, {
+      method: 'POST',
+      headers: { Authorization: 'Bearer secret-collector-token' }
+    });
+    assert.equal(authorized.status, 200);
+    const hbBody = await authorized.json();
+    assert.equal(hbBody.ok, true);
+    assert.equal(hbBody.city, 'nagpur');
+
+    const healthRes = await (await fetch(`${baseUrl}/api/health`)).json();
+    assert.equal(healthRes.collectorActive, true);
+    assert.equal(healthRes.budgetPersistenceDegraded, false);
+
+    // /health/live always returns 200 live; /health/ready checks budget persistence & active flow health
+    const liveProbe = await fetch(`${baseUrl}/health/live`);
+    assert.equal(liveProbe.status, 200);
+    assert.deepEqual(await liveProbe.json(), { status: 'live' });
+
+    const readyProbe = await fetch(`${baseUrl}/health/ready`);
+    assert.equal(readyProbe.status, 200);
+    assert.deepEqual(await readyProbe.json(), { status: 'ready' });
+
+    // Simulated budget persistence degradation makes /health/ready return 503
+    upstreamBudget.persistenceDegraded = true;
+    try {
+      const degradedReady = await fetch(`${baseUrl}/health/ready`);
+      assert.equal(degradedReady.status, 503);
+      const degradedBody = await degradedReady.json();
+      assert.equal(degradedBody.status, 'not_ready');
+      assert.equal(degradedBody.reasons.includes('budget_persistence_degraded'), true);
+    } finally {
+      upstreamBudget.persistenceDegraded = false;
+    }
+
+    // Wait for initial keyless weather refresh before forcing TomTom flow failure
+    await refreshCityState('nagpur');
+
+    // Active polling + failed flow refresh -> stale feed -> 503 not_ready
+    setTestOverrides({
+      config: { tomtomApiKey: TEST_TOMTOM_KEY },
+      fetch: async () => new Response('down', { status: 500 })
+    });
+    await refreshCityState('nagpur', { forceFlow: true, forceIncidents: true });
+    const staleReady = await fetch(`${baseUrl}/health/ready`);
+    assert.equal(staleReady.status, 503);
+    const staleReadyBody = await staleReady.json();
+    assert.equal(staleReadyBody.status, 'not_ready');
+    assert.equal(staleReadyBody.reasons.includes('flow_feed_stale'), true);
+  });
+
+  await t.test('GET /metrics exposes Prometheus 0.0.4 exposition format with bounded routes and search LRU caching saves quota', async () => {
+    resetStateForTests();
+    let searchFetchCalls = 0;
+    setTestOverrides({
+      config: { tomtomApiKey: TEST_TOMTOM_KEY },
+      fetch: async (url) => {
+        if (String(url).includes('/search/2/search/')) {
+          searchFetchCalls += 1;
+        }
+        return makeJsonResponse({
+          results: [{ poi: { name: 'Sitabuldi' }, position: { lat: 21.1436, lon: 79.0806 } }]
+        });
+      }
+    });
+
+    const firstSearch = await fetch(`${baseUrl}/api/search?q=Sitabuldi&city=nagpur`);
+    assert.equal(firstSearch.status, 200);
+    const secondSearch = await fetch(`${baseUrl}/api/search?q=sitabuldi&city=nagpur`);
+    assert.equal(secondSearch.status, 200);
+    assert.equal(searchFetchCalls, 1);
+
+    // Trigger an unmatched route to ensure bounded route="/other" cardinality
+    const notFoundRes = await fetch(`${baseUrl}/does-not-exist-${Date.now()}`);
+    assert.equal(notFoundRes.status, 404);
+
+    const promRes = await fetch(`${baseUrl}/metrics`);
+    assert.equal(promRes.status, 200);
+    assert.match(promRes.headers.get('content-type') || '', /^text\/plain; version=0\.0\.4/);
+    const body = await promRes.text();
+    for (const expectedMetric of [
+      'ngp_http_request_duration_seconds_bucket',
+      'ngp_http_request_duration_seconds_sum',
+      'ngp_http_request_duration_seconds_count',
+      'ngp_http_requests_total',
+      'ngp_upstream_quota_remaining{bucket="tomtomNonTile"}',
+      'ngp_feed_completeness_pct{city="nagpur"}',
+      'ngp_socketio_connected_clients',
+      'ngp_lru_cache_hit_ratio'
+    ]) {
+      assert.equal(body.includes(expectedMetric), true, `Missing Prometheus metric: ${expectedMetric}`);
+    }
+    assert.equal(body.includes('route="/other"'), true);
+    assert.equal(body.includes('does-not-exist'), false);
+
+    // When METRICS_TOKEN is configured, /metrics requires Bearer auth
+    setTestOverrides({ config: { metricsToken: 'prom-secret-token' } });
+    const denied = await fetch(`${baseUrl}/metrics`);
+    assert.equal(denied.status, 401);
+    const allowed = await fetch(`${baseUrl}/metrics`, {
+      headers: { authorization: 'Bearer prom-secret-token' }
+    });
+    assert.equal(allowed.status, 200);
   });
 });
 

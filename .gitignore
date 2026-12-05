@@ -1,5 +1,6 @@
-﻿node_modules/
+node_modules/
 .env
+data/runtime/
 *.log
 .DS_Store
 Thumbs.db
@@ -12,3 +13,13 @@ restore*.js
 gen_*.js
 add_traffic.js
 test_browser.js
+
+# Python analytics module runtime & caches
+analytics-py/data/parquet/
+analytics-py/.venv/
+analytics-py/.pytest_cache/
+analytics-py/.ruff_cache/
+**/__pycache__/
+*.pyc
+test-results/
+playwright-report/

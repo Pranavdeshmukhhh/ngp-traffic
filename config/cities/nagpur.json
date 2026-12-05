@@ -5,7 +5,7 @@
   "country": "IN",
   "timezone": "Asia/Kolkata",
   "locale": "en-IN",
-  "status": "community",
+  "status": "experimental",
   "tomtomView": "IN",
   "map": {
     "center": {

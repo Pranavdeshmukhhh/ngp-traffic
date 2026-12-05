@@ -1,93 +1,161 @@
-# NGP-TRAFFIC — Nagpur Live Traffic Intelligence
+# NGP-TRAFFIC
 
-A fast, minimal, real-data live traffic map, dual-route planner, and police deployment advisory dashboard for **Nagpur, India**.
+**Horizontally scalable real-time urban traffic telemetry, dual-route comparison, rule-based corridor advisory engine, and reproducible ITS research pipeline.**
 
-Powered by **TomTom Traffic, Map Display & Routing APIs** and **Open-Meteo** weather telemetry ([CC BY 4.0](https://open-meteo.com/)) — zero mock data, zero simulation loops, and zero frontend API key exposure.
+[![CI](https://github.com/Pranavdeshmukhhh/ngp-traffic/actions/workflows/ci.yml/badge.svg)](https://github.com/Pranavdeshmukhhh/ngp-traffic/actions/workflows/ci.yml)
+![Node.js >=20.12](https://img.shields.io/badge/node-%3E%3D20.12-339933?logo=node.js&logoColor=white)
+![Python 3.12](https://img.shields.io/badge/python-3.12-3776AB?logo=python&logoColor=white)
+![Redis 7 Optional](https://img.shields.io/badge/redis-7%20optional-DC382D?logo=redis&logoColor=white)
+![License MIT](https://img.shields.io/badge/license-MIT-blue)
 
-## Screenshots
+- **Live Demo (Render):** `https://<your-render-service>.onrender.com` *(deploy via [`render.yaml`](render.yaml) with `healthCheckPath: /health/live`)*
+- **UI Screenshots:** [`docs/screenshots/`](docs/screenshots/) *(add screenshots here after deploying your live instance)*
 
-> _Placeholder: Add light/dark desktop and mobile map screenshots or a short walkthrough GIF here._
+---
 
-## Live Architecture
+## System Architecture
 
-1. **Basemap & Traffic Tile Proxies (`/tiles/basemap/:z/:x/:y.png`, `/tiles/traffic/:z/:x/:y.png`)**
-   - Proxies TomTom Map Display raster basemaps (`main` for light mode, `night` for dark mode, `tileSize=512`, `view=IN`) with a 10-minute bounded in-memory cache (`800` tiles max), falling back cleanly to OpenStreetMap if keyless.
-   - Proxies TomTom Traffic Flow Raster Tiles (`relative0` / `relative0-dark`, `tileSize=512`) on the backend so `TOMTOM_API_KEY` never reaches the browser, with a 120s bounded cache (`500` tiles max) and `Cache-Control: public, max-age=120`.
-2. **Quota-Safe Real-Time Polling + Per-Source Freshness**
-   - **Flow Segment Data**: Polls 16 key Nagpur corridors from `config/cities/nagpur.json` using a budget-aware interval **only while active Socket.IO clients are connected**. With the default budget the server refreshes flow about every 15 min; raise `DAILY_TOMTOM_NON_TILE_BUDGET` to match your real plan for faster updates. The default `2000` is a conservative safety net, not a verified TomTom plan limit.
-   - **Traffic Incidents v5**: Polls Nagpur bounding box (`78.95,21.05,79.20,21.25`) using a budget-aware cadence while clients are online.
-   - **Open-Meteo Weather**: Polls Nagpur weather (`21.1458, 79.0882`) every 15 minutes (free non-commercial tier, CC BY 4.0, no API key required).
-   - **Freshness Telemetry**: Tracks per-source `lastSuccessAt` (`flow`, `incidents`, `weather`) and computes `stale` + `staleSources` over Socket.IO (`traffic:state`) and `/api/health` (`2 * intervalMs + 60s grace`). Inactive cities report `polled: false, stale: true` without making upstream calls. Failed polls never advance `updatedAt`.
-3. **Deployment Advisory Engine (`predictDeployments` — Heuristic Model Estimates)**
-   - **Free-Flow Guard**: Never flags free-flowing junctions (`congestionPct < 15%`) unless `roadClosure === true` or a verified accident (`iconCategory === 1`) is within `100 m`.
-   - **Road Clearing Needed (`HIGH`)**: Active `roadClosure`, roadworks/closure incident within `150 m` with `>= 25%` congestion, or Nagpur rainfall `>= 5 mm/hr` with `>= 50%` congestion.
-   - **Traffic Officer Needed (`HIGH`)**: Accident/breakdown within `150 m` (`100 m` if free-flowing) or `>= 60%` congestion.
-   - **Standby / Monitor (`MEDIUM`)**: `>= 40%` congestion.
-   - Computes a composite `severityScore` (`0–100`) and 3-snapshot `trend` (`worsening`, `improving`, `stable`), and attaches the nearest Nagpur police station (`config/cities/nagpur.json`) via Haversine distance to every `HIGH` alert. Advisories are heuristic estimates for operator assistance.
-4. **Shortest vs. Fastest Live Routing (`/api/search`, `/api/route`)**
-   - Autocomplete search biased to Nagpur (`radius=25000`, `countrySet=IN`).
-   - Parallel TomTom Routing requests comparing **Fastest (Live)** vs. **Shortest** distance routes with live traffic delay.
+```mermaid
+flowchart LR
+    B["Browser UI (api.js / search-route.js / render.js / app.js)"] -->|"HTTPS / WebSockets"| E["Express + Socket.IO (@socket.io/redis-adapter)"]
+    E <-->|"Atomic Lua Quota, Rate Limit & Leader Lock"| R["Redis 7 (Optional Multi-Replica Store)"]
+    E -->|"safeFetch (HTTPS + Host Allow-List)"| T["TomTom Flow, Incidents, Search, Routing & Open-Meteo"]
+    E -->|"GET /api/state (JSON)"| P["Python Collector (telemetry_logger.py)"]
+    P -->|"Immutable Chunks"| Q["Date-Partitioned Parquet (city=/date=)"]
+    Q -->|"As-Of Time-Aligned Features"| M["Offline ITS Benchmarks (eval_forecast.py & eval_signal_env.py)"]
+```
 
-## Setup
+- **Zero Simulation Loop & Zero Client Key Exposure:** Serves real TomTom corridor telemetry and Open-Meteo rainfall ([CC BY 4.0](https://open-meteo.com/)) behind Express proxies and bounded LRU caches (`tileCache`, `basemapTileCache`, `searchCache`).
+- **Seamless Single-Instance vs. Multi-Replica Operation:** Runs cleanly with zero Redis dependencies (`REDIS_URL` unset -> atomic UTC file quota persistence + in-memory limiters) and scales horizontally across replicas when `REDIS_URL` is configured.
 
-### Prerequisites
-- Node.js `>= 20.12.0`
-- A free [TomTom Developer](https://developer.tomtom.com/) API key (Traffic, Map Display, Search, and Routing products enabled)
+---
 
-### Local Run
+## Verified Engineering & Performance Numbers
+
+### 1. HTTP Load Benchmark (`benchmarks/load_test.js` -> `benchmarks/load_results.json`)
+
+> **Environment:** Node `v24.19.0`, Intel(R) Core(TM) Ultra 5 125H (`18` logical cores), `win32/x64`, `10s` sustained keep-alive per run, mocked TomTom/Open-Meteo upstreams, Peak Server RSS: `201.7 MB`.
+
+| Workload | Concurrency | RPS | p50 (ms) | p95 (ms) | p99 (ms) | 2xx | 429 | 5xx | Peak RSS (MB) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `GET /api/state` | 50 | 1557.3 | 31.25 | 39.64 | 52.26 | 15595 | 0 | 0 | 118.4 |
+| `GET /api/state` | 100 | 1414.1 | 65.45 | 108.24 | 139.88 | 14197 | 0 | 0 | 160.0 |
+| `GET /api/cities` | 50 | 2447.0 | 18.06 | 33.10 | 44.08 | 24491 | 0 | 0 | 193.4 |
+| `GET /api/cities` | 100 | 2986.5 | 32.62 | 40.49 | 52.80 | 29944 | 0 | 0 | 195.9 |
+| `GET /api/search` | 50 | 3020.3 | 16.03 | 21.35 | 25.56 | 30231 | 0 | 0 | 196.4 |
+| `GET /api/search` | 100 | 2954.2 | 33.13 | 40.53 | 50.89 | 29584 | 0 | 0 | 201.2 |
+| `GET /health/ready` | 50 | 3178.4 | 15.24 | 20.39 | 24.26 | 31812 | 0 | 0 | 201.7 |
+| `GET /health/ready` | 100 | 3145.2 | 31.47 | 38.04 | 42.81 | 31543 | 0 | 0 | 201.4 |
+
+- **Search LRU Cache Efficiency:** Cold pass (`200` unique queries): `0` hits / `200` misses (`0.0000` hit ratio); Warm pass (`c=100`, `10s`): `29,583` hits / `1` miss (`1.0000` hit ratio).
+
+### 2. Short-Term Congestion Forecasting (`analytics-py/benchmarks/forecast_results.json`)
+
+> **Provenance Notice:** Committed metrics evaluate `synthetic_replay_benchmark` (`is_live_data=false`, **NOT** live Nagpur TomTom telemetry; see [`analytics-py/README.md`](analytics-py/README.md) to run on live Parquet logs). Strict chronological purge-gapped splits with as-of source freshness masking (`flow_observed_at`); `857` stale target rows excluded per horizon.
+
+#### 15-Minute Horizon (`train=21,850`, `val=4,658`, `test=4,716`)
+
+| Model | MAE | RMSE | R² | ΔRMSE vs Persistence [95% CI] |
+| --- | ---: | ---: | ---: | --- |
+| `persistence` | 3.0803 | 4.2480 | 0.8868 | baseline (`0.000`) |
+| `seasonal_naive` | 5.2381 | 7.5863 | 0.6390 | `-3.338 [-3.848, -2.850]` (`-78.6%`) |
+| `ridge` | 2.8555 | 3.9287 | 0.9032 | `+0.319 [0.242, 0.398]` (`+7.5%`) |
+| `hist_gradient_boosting` | 2.3906 | 3.4554 | 0.9251 | `+0.793 [0.691, 0.906]` (`+18.7%`) |
+
+#### 30-Minute Horizon (`train=21,834`, `val=4,642`, `test=4,700`)
+
+| Model | MAE | RMSE | R² | ΔRMSE vs Persistence [95% CI] |
+| --- | ---: | ---: | ---: | --- |
+| `persistence` | 4.6947 | 6.4262 | 0.7411 | baseline (`0.000`) |
+| `seasonal_naive` | 5.2426 | 7.5941 | 0.6384 | `-1.168 [-1.702, -0.671]` (`-18.2%`) |
+| `ridge` | 4.1205 | 5.5945 | 0.8038 | `+0.832 [0.660, 1.013]` (`+12.9%`) |
+| `hist_gradient_boosting` | 3.0143 | 4.4892 | 0.8737 | `+1.937 [1.731, 2.183]` (`+30.1%`) |
+
+### 3. Single-Intersection Signal Control (`analytics-py/benchmarks/signal_results.json`)
+
+> **Simulator Scope:** `deterministic_synthetic_queue_simulator`, `n=20` seeds (`42..61`), finite-horizon right-censored at `T=360` steps (`1800s`), `2,000` bootstrap resamples (`95%` paired CI). Isolated intersection queue pressure (`QueuePressureActuatedController` vs `fixed_time`).
+
+| Regime | Fixed Avg Queue | QP Avg Queue | Paired ΔQueue [95% CI] | Delay Reduction |
+| --- | ---: | ---: | ---: | ---: |
+| `balanced` | 9.77 veh | 7.17 veh | `-2.60 [-2.79, -2.40]` veh (`+26.59%`) | `+26.65%` |
+| `directional_peak_shift` | 16.94 veh | 7.04 veh | `-9.89 [-10.99, -8.77]` veh (`+58.42%`) | `+58.31%` |
+| `lane_capacity_incident` | 16.75 veh | 14.48 veh | `-2.27 [-3.26, -1.32]` veh (`+13.56%`) | `+13.65%` |
+
+---
+
+## Production, Security & Advisory Highlights
+
+- **Strict Type Safety (`0` `@ts-ignore`):** `tsc --noEmit` enforces `"strict": true`, `"noImplicitAny": true`, and `"strictNullChecks": true` across Node modules, tests, benchmarks, and all browser scripts under [`public/js/`](public/js/).
+- **DOM & Transport Hardening:** `0` `.innerHTML`, `0` inline `<script>` tags, `0` inline `on*` handlers, strict Helmet CSP, `safeFetch` HTTPS host allow-list, constant-time Bearer token checks (`METRICS_TOKEN` / `COLLECTOR_TOKEN`), proxy-aware IP rate limiting (`TRUST_PROXY`), and `0` high/critical npm audit findings.
+- **Container & CI Supply-Chain Gates:** `.dockerignore` blocks `.env*` (`!.env.example`), `*.pem`, `*.key`, and local runtime data; CI builds verify `test ! -e /app/.env`, run Gitleaks, spin up `redis:7-alpine` for live 50-concurrent Lua quota tests ([`test/redis-concurrency.test.js`](test/redis-concurrency.test.js)), run `pip-audit`, and execute headless Chromium E2E tests ([`test/e2e/ui.spec.js`](test/e2e/ui.spec.js)) proving zero console/CSP errors, autocomplete race cancellation (`400ms` vs `20ms`), and XSS-safe `STALE` alert rendering.
+- **Observability & Probes:** `GET /health/live` (`200 { status: "live" }`), fail-closed `GET /health/ready` (`503` on broken quota persistence or stale active flows), bounded-cardinality Prometheus `GET /metrics` (`text/plain; version=0.0.4; charset=utf-8`, Bearer/loopback-gated in production), and backward-compatible JSON `GET /api/metrics`.
+- **Rule-Based Traffic Advisory Engine (`src/advisory.js`):** Deterministic heuristic evaluating exact point-to-polyline incident distances (`<= 150 m` roadworks/incidents, `<= 100 m` free-flow accidents), confidence gating (`< 0.5` downgraded to `MEDIUM`), stale telemetry safety gating (`stale === true` capped strictly to `LOW`, incident escalations suppressed when `incidentsStale === true`), contextual city-center rainfall modifiers, and straight-line Haversine proximity hints (`distanceMethod: "haversine_straight_line"`).
+
+---
+
+## 5-Minute Quickstart
+
+### Option A: Docker Compose (Node + Redis 7 + Companion Parquet Collector)
+
+```bash
+cp .env.example .env
+# Set TOMTOM_API_KEY and ALLOWED_ORIGIN=http://localhost:3000 inside .env
+docker compose up --build
+```
+
+`docker-compose.yml` mounts `budget_data:/app/data/runtime`, enforces `REQUIRE_PERSISTENT_BUDGET=true`, binds Redis strictly to `127.0.0.1:6379:6379` with `--appendonly yes`, and archives snapshots into `telemetry_data`.
+
+### Option B: Local Single-Instance Node Server (`REDIS_URL` Unset)
 
 ```bash
 npm install
-```
-
-Set `TOMTOM_API_KEY` in your environment (or a local `.env` file, which is gitignored):
-
-```bash
-# PowerShell
-$env:TOMTOM_API_KEY="your_tomtom_api_key"
+cp .env.example .env
 npm start
 ```
 
-Open `http://localhost:3000`.
+> Omitting `TOMTOM_API_KEY` in development boots with Open-Meteo weather telemetry and OpenStreetMap fallback tiles while showing a setup banner in the UI.
 
-> If `TOMTOM_API_KEY` is omitted, the server still boots cleanly with Open-Meteo weather + OpenStreetMap fallback tiles and displays a setup banner in the UI.
-
-### Environment Variables
+### Key Environment Variables
 
 | Variable | Required | Default | Description |
 | --- | --- | --- | --- |
-| `TOMTOM_API_KEY` | Yes (for live traffic/search/routing/TomTom basemaps) | `""` | Server-only TomTom API key |
-| `PORT` | No | `3000` | HTTP server port |
-| `TRUST_PROXY` | No | `0` | Trusted reverse-proxy hop count (`0–5`; set `1` behind Render/Nginx — verify hop count for your host) |
-| `ALLOWED_ORIGIN` | No | `*` | Allowed CORS origin(s), comma-separated |
-| `CITY` | No | `nagpur` | Default city ID loaded from `config/cities/<id>.json` |
-| `MAX_ACTIVE_CITIES` | No | `1` | Maximum concurrent active cities for background polling (`1–10`) |
-| `DAILY_TOMTOM_NON_TILE_BUDGET` | No | `2000` | Daily cap for non-tile TomTom calls (`10–100000`; default is a conservative safety net, not a verified plan limit — raise to match your plan) |
-| `METRICS_TOKEN` | No | `""` | Bearer token protecting `GET /api/metrics` (endpoint returns `404` when unset) |
+| `TOMTOM_API_KEY` | Yes in prod (unless `ALLOW_KEYLESS_START=true`) | `""` | Server-only TomTom API key |
+| `ALLOWED_ORIGIN` | Yes in prod | `*` | Comma-separated CORS origin allow-list (`*` fails closed in prod) |
+| `TRUST_PROXY` | No | `0` | Reverse-proxy hop count (`0–5`; set `1` behind Render/Nginx) |
+| `CITY` | No | `nagpur` | Default city config ID (`config/cities/<id>.json`) |
+| `REDIS_URL` | No | `""` | Optional Redis URL for shared Lua quota, rate limits, leader lock & Socket.IO pub/sub |
+| `REQUIRE_PERSISTENT_BUDGET` | No | `false` | Fail closed when persistent quota storage (Redis or disk) is unavailable |
+| `METRICS_TOKEN` | No | `""` | Bearer token for `GET /api/metrics` (`404` when unset) and optional auth for `GET /metrics` |
+| `COLLECTOR_TOKEN` | No | `""` | Optional bearer token for `POST /api/collector/heartbeat` |
 
-## API Endpoints
+---
 
-- `GET /api/cities` — `{ defaultCityId, ids, cities }` catalog of registered cities
-- `GET /api/cities/:id` — Full public metadata, landmarks, junctions, and thresholds for a registered city
-- `GET /api/state?city=<id>` — Live traffic, incidents, weather, and advisory snapshot for an actively polled city; returns `{ polled: false, stale: true, lastSuccessAt: null, ... }` for unpolled cities with zero upstream calls
-- `GET /api/health?city=<id>` — Minimal public health status (`status`, `city`, `defaultCityId`, `tomtomConfigured`, `monitoredJunctions`, `polled`, `stale`, `lastSuccessAt`, `flowIntervalMs`)
-- `GET /api/metrics?city=<id>` — Bearer-protected (`METRICS_TOKEN`) operational diagnostics, cache stats, budget snapshot, and `pollSchedule` (`404` when token unset, `401` on invalid bearer)
-- `GET /tiles/basemap/:z/:x/:y.png?theme=light|dark&city=<id>` — Cached TomTom light/dark basemap tile proxy (view-isolated per city)
-- `GET /tiles/traffic/:z/:x/:y.png?theme=light|dark&city=<id>` — Cached TomTom live traffic flow tile proxy (view-isolated per city)
-- `GET /api/search?q=...&city=<id>` — City-biased place autocomplete (defaults to `CITY`)
-- `GET /api/route?fromLat=&fromLng=&toLat=&toLng=&city=<id>` — Parallel fastest & shortest live routes validated against the city's `routeBbox`
-
-## Testing
+## Verification Commands
 
 ```bash
+npm run typecheck
+npm run lint
 npm test
 npm run validate:cities
+npm run verify:cities -- --schema
+npx playwright test
+node benchmarks/load_test.js
+ruff check analytics-py --config analytics-py/pyproject.toml
+pytest -q analytics-py/tests
+python analytics-py/benchmarks/eval_forecast.py --verify
+python analytics-py/benchmarks/eval_signal_env.py --verify
 ```
 
-## Licensing & City Data
+---
 
-- **Code:** Software source code is licensed under the **MIT License** ([`LICENSE`](LICENSE)).
-- **City Data (`config/cities/`):** City data files are **not** covered by the MIT License:
-  - **Nagpur (`nagpur.json`):** Origin not recorded; maintainer to document.
-  - **Pune & Bengaluru (`pune.json`, `bengaluru.json`):** OpenStreetMap (**ODbL 1.0**, © OpenStreetMap contributors attribution) and Wikipedia (**CC BY-SA 4.0**).
-  - **Share-alike:** Implications for bundled/derived datasets are **UNVERIFIED** (needs legal review). See [`config/cities/DATA_LICENSE.md`](config/cities/DATA_LICENSE.md).
+## Honest Limitations
+
+- **City Provenance Status:** Nagpur (`50` junctions / `16` polled key corridors), Pune, and Bengaluru remain marked `"status": "experimental"` (`nagpur` currently has `0/50` per-item `sourceUrl` provenance annotations; run `TOMTOM_API_KEY=... npm run verify:cities -- --live` to verify live corridor geometry).
+- **Advisory Heuristic vs. Dispatch Modeling:** `predictDeployments()` is a deterministic rule-based advisory engine, not an AI optimizer; police station distances use straight-line Haversine distance (`distanceMethod: "haversine_straight_line"`) and do not model road routing or officer shift capacity.
+- **Single-Point Weather Context:** City-center Open-Meteo rainfall annotates advisories contextually rather than acting as an independent clearing trigger across distant corridors.
+- **Forecasting & Signal Datasets:** Committed Python benchmark tables reflect reproducible offline simulation/replay (`is_live_data=false`) until longitudinal Parquet telemetry is collected from a live deployment.
+
+## License
+
+- Software source code: [MIT License](LICENSE)
+- City & telemetry attribution details: [DATA_LICENSE.md](config/cities/DATA_LICENSE.md)
