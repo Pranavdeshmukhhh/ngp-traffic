@@ -241,8 +241,12 @@ test(
     const storeB = createRedisStore(REDIS_URL);
     const runId = crypto.randomBytes(6).toString('hex');
     const keyPrefix = `ngp:test:budget:${runId}`;
-    const fixedNow = () => new Date('2026-12-05T06:00:00Z');
-    const budgetKey = `${keyPrefix}:2026-12-05:tomtomNonTile`;
+    const nowMs = Date.now();
+    const secToCurrentUtcMidnight =
+      nextUtcMidnightEpochSec(new Date(nowMs)) - Math.floor(nowMs / 1000);
+    const fixedNowDate = new Date(secToCurrentUtcMidnight < 10 ? nowMs + 60_000 : nowMs);
+    const fixedNow = () => fixedNowDate;
+    const budgetKey = `${keyPrefix}:${fixedNowDate.toISOString().slice(0, 10)}:tomtomNonTile`;
     const rlKey = `ngp:test:rl:${runId}`;
     const leaderCity = `testcity-${runId}`;
 
@@ -292,7 +296,11 @@ test(
     assert.equal(await storeA.getRaw(budgetKey), '10');
 
     const ttlSec = await storeA.ttl(budgetKey);
-    assert.ok(ttlSec > 0 && ttlSec <= 86400, `Unexpected TTL ${ttlSec} vs next UTC midnight ${nextUtcMidnightEpochSec(fixedNow())}`);
+    const expectedMaxTtl = secToCurrentUtcMidnight < 10 ? 86460 : 86400;
+    assert.ok(
+      ttlSec > 0 && ttlSec <= expectedMaxTtl,
+      `Unexpected TTL ${ttlSec} vs next UTC midnight ${nextUtcMidnightEpochSec(fixedNow())}`
+    );
 
     // Atomic rate-limit check across two connections
     const rlChecks = await Promise.all([
