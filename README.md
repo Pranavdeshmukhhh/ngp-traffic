@@ -1,38 +1,45 @@
 # NGP-TRAFFIC
 
-**Horizontally scalable real-time urban traffic telemetry, dual-route comparison, rule-based corridor advisory engine, and reproducible ITS research pipeline.**
-
 [![CI](https://github.com/Pranavdeshmukhhh/ngp-traffic/actions/workflows/ci.yml/badge.svg)](https://github.com/Pranavdeshmukhhh/ngp-traffic/actions/workflows/ci.yml)
-![Node.js >=20.12](https://img.shields.io/badge/node-%3E%3D20.12-339933?logo=node.js&logoColor=white)
-![Python 3.12](https://img.shields.io/badge/python-3.12-3776AB?logo=python&logoColor=white)
-![Redis 7 Optional](https://img.shields.io/badge/redis-7%20optional-DC382D?logo=redis&logoColor=white)
-![License MIT](https://img.shields.io/badge/license-MIT-blue)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-- **Live Demo (Render):** `https://<your-render-service>.onrender.com` *(deploy via [`render.yaml`](render.yaml) with `healthCheckPath: /health/live`)*
-- **UI Screenshots:** [`docs/screenshots/`](docs/screenshots/) *(add screenshots here after deploying your live instance)*
+Horizontally scalable real-time urban traffic telemetry proxy, dual-route comparator, deterministic corridor advisory engine, and reproducible Python/Parquet ITS forecasting and signal-control pipeline.
 
----
+## 15-Second TL;DR
 
-## System Architecture
+| Axis | Verified Result (`benchmarks/load_results.json`, `analytics-py/benchmarks/`) |
+| :--- | :--- |
+| **HTTP Load (`GET /api/state`, `C=50`)** | **`1,557.3 RPS`**, **`p50 31.25 ms` / `p95 39.64 ms` / `p99 52.26 ms`**, `0` errors (`15,595` `2xx`, `118.4 MB` RSS; `201.7 MB` suite peak RSS) |
+| **Search LRU Cache (`C=100`, 10s warm)** | **`29,583` hits / `1` miss** (`100.00%` hit ratio, `2,954.2 RPS`, `p95 40.53 ms`) |
+| **Multi-Replica Coordination** | Atomic Redis 7 Lua scripts for daily upstream quotas, sliding rate limits, and polling leader locks + `@socket.io/redis-adapter` (optional local fallback when `REDIS_URL` is unset) |
+| **3-Regime Signal Control (`20` seeds)** | **`13.56%–58.42%` queue reduction** vs fixed-time (`balanced` `-2.60 [-2.79, -2.40]` veh, `directional_peak_shift` `-9.89 [-10.99, -8.77]` veh, `lane_capacity_incident` `-2.27 [-3.26, -1.32]` veh; 95% paired CIs) |
+| **Congestion Forecasting (Replay)** | `HistGradientBoosting` cuts RMSE vs persistence by **`+18.7%`** at 15 min (`3.4554` vs `4.2480`) and **`+30.1%`** at 30 min (`4.4892` vs `6.4262`) |
+| **Type Safety, Security & E2E** | Strict `checkJs` (`0 @ts-ignore`), `0 .innerHTML` / inline scripts, Bearer/loopback-gated `/metrics`, Playwright E2E, live Redis CI tests |
+
+## Why This Exists
+
+Naively horizontally scaled traffic dashboards multiply upstream TomTom polling per replica, blow through daily API quotas under concurrent load, and risk exposing provider keys in browser bundles. On the analytics side, unmasked stale telemetry triggers false emergency advisories and leaks future corridor state across time-series train/test splits. NGP-TRAFFIC puts all upstream calls behind `safeFetch` host allow-lists, bounded LRU caches, and atomic Redis Lua quotas/leader locks, while a companion Python collector writes immutable date-partitioned Parquet logs for leak-free as-of forecasting and 20-seed signal-control evaluation.
+
+## Architecture
 
 ```mermaid
 flowchart LR
-    B["Browser UI (api.js / search-route.js / render.js / app.js)"] -->|"HTTPS / WebSockets"| E["Express + Socket.IO (@socket.io/redis-adapter)"]
-    E <-->|"Atomic Lua Quota, Rate Limit & Leader Lock"| R["Redis 7 (Optional Multi-Replica Store)"]
-    E -->|"safeFetch (HTTPS + Host Allow-List)"| T["TomTom Flow, Incidents, Search, Routing & Open-Meteo"]
+    B["Browser UI (api.js / search-route.js / render.js / app.js)"] -->|"HTTPS and WebSockets"| E["Express + Socket.IO (@socket.io/redis-adapter)"]
+    E <-->|"Atomic Lua Quota, Rate Limit and Leader Lock"| R["Redis 7 (Optional Multi-Replica Store)"]
+    E -->|"safeFetch (HTTPS + Host Allow-List)"| T["TomTom Flow, Incidents, Search, Routing and Open-Meteo"]
     E -->|"GET /api/state (JSON)"| P["Python Collector (telemetry_logger.py)"]
-    P -->|"Immutable Chunks"| Q["Date-Partitioned Parquet (city=/date=)"]
-    Q -->|"As-Of Time-Aligned Features"| M["Offline ITS Benchmarks (eval_forecast.py & eval_signal_env.py)"]
+    P -->|"Immutable Chunks"| Q["Date-Partitioned Parquet (city= / date=)"]
+    Q -->|"As-Of Time-Aligned Features"| M["Offline ITS Benchmarks (eval_forecast.py and eval_signal_env.py)"]
 ```
 
-- **Zero Simulation Loop & Zero Client Key Exposure:** Serves real TomTom corridor telemetry and Open-Meteo rainfall ([CC BY 4.0](https://open-meteo.com/)) behind Express proxies and bounded LRU caches (`tileCache`, `basemapTileCache`, `searchCache`).
-- **Seamless Single-Instance vs. Multi-Replica Operation:** Runs cleanly with zero Redis dependencies (`REDIS_URL` unset -> atomic UTC file quota persistence + in-memory limiters) and scales horizontally across replicas when `REDIS_URL` is configured.
+* **Zero Simulation Loop & Zero Client Key Exposure:** Serves real TomTom corridor telemetry and Open-Meteo rainfall ([CC BY 4.0](https://open-meteo.com/)) behind Express proxies and bounded LRU caches (`tileCache`, `basemapTileCache`, `searchCache`).
+* **Single-Instance vs. Multi-Replica Operation:** Boots cleanly with zero Redis dependencies (`REDIS_URL` unset -> atomic UTC file quota persistence + in-memory limiters) and coordinates across replicas via Redis Lua scripts and Socket.IO pub/sub when `REDIS_URL` is configured.
 
 ---
 
-## Verified Engineering & Performance Numbers
+## Verified Benchmarks
 
-### 1. HTTP Load Benchmark (`benchmarks/load_test.js` -> `benchmarks/load_results.json`)
+### 1. HTTP Load Benchmark (`benchmarks/PERFORMANCE.md` -> `benchmarks/load_results.json`)
 
 > **Environment:** Node `v24.19.0`, Intel(R) Core(TM) Ultra 5 125H (`18` logical cores), `win32/x64`, `10s` sustained keep-alive per run, mocked TomTom/Open-Meteo upstreams, Peak Server RSS: `201.7 MB`.
 
@@ -47,7 +54,7 @@ flowchart LR
 | `GET /health/ready` | 50 | 3178.4 | 15.24 | 20.39 | 24.26 | 31812 | 0 | 0 | 201.7 |
 | `GET /health/ready` | 100 | 3145.2 | 31.47 | 38.04 | 42.81 | 31543 | 0 | 0 | 201.4 |
 
-- **Search LRU Cache Efficiency:** Cold pass (`200` unique queries): `0` hits / `200` misses (`0.0000` hit ratio); Warm pass (`c=100`, `10s`): `29,583` hits / `1` miss (`1.0000` hit ratio).
+* **Search LRU Cache Efficiency:** Cold pass (`200` unique queries): `0` hits / `200` misses (`0.0000` hit ratio); Warm pass (`c=100`, `10s`): `29,583` hits / `1` miss (`1.0000` hit ratio).
 
 ### 2. Short-Term Congestion Forecasting (`analytics-py/benchmarks/forecast_results.json`)
 
@@ -83,17 +90,16 @@ flowchart LR
 
 ---
 
-## Production, Security & Advisory Highlights
+## Security, Concurrency & Advisory Architecture
 
-- **Strict Type Safety (`0` `@ts-ignore`):** `tsc --noEmit` enforces `"strict": true`, `"noImplicitAny": true`, and `"strictNullChecks": true` across Node modules, tests, benchmarks, and all browser scripts under [`public/js/`](public/js/).
-- **DOM & Transport Hardening:** `0` `.innerHTML`, `0` inline `<script>` tags, `0` inline `on*` handlers, strict Helmet CSP, `safeFetch` HTTPS host allow-list, constant-time Bearer token checks (`METRICS_TOKEN` / `COLLECTOR_TOKEN`), proxy-aware IP rate limiting (`TRUST_PROXY`), and `0` high/critical npm audit findings.
-- **Container & CI Supply-Chain Gates:** `.dockerignore` blocks `.env*` (`!.env.example`), `*.pem`, `*.key`, and local runtime data; CI builds verify `test ! -e /app/.env`, run Gitleaks, spin up `redis:7-alpine` for live 50-concurrent Lua quota tests ([`test/redis-concurrency.test.js`](test/redis-concurrency.test.js)), run `pip-audit`, and execute headless Chromium E2E tests ([`test/e2e/ui.spec.js`](test/e2e/ui.spec.js)) proving zero console/CSP errors, autocomplete race cancellation (`400ms` vs `20ms`), and XSS-safe `STALE` alert rendering.
-- **Observability & Probes:** `GET /health/live` (`200 { status: "live" }`), fail-closed `GET /health/ready` (`503` on broken quota persistence or stale active flows), bounded-cardinality Prometheus `GET /metrics` (`text/plain; version=0.0.4; charset=utf-8`, Bearer/loopback-gated in production), and backward-compatible JSON `GET /api/metrics`.
-- **Rule-Based Traffic Advisory Engine (`src/advisory.js`):** Deterministic heuristic evaluating exact point-to-polyline incident distances (`<= 150 m` roadworks/incidents, `<= 100 m` free-flow accidents), confidence gating (`< 0.5` downgraded to `MEDIUM`), stale telemetry safety gating (`stale === true` capped strictly to `LOW`, incident escalations suppressed when `incidentsStale === true`), contextual city-center rainfall modifiers, and straight-line Haversine proximity hints (`distanceMethod: "haversine_straight_line"`).
+* **Strict Type Safety (`0 @ts-ignore`):** `tsc --noEmit` enforces `"strict": true`, `"noImplicitAny": true`, and `"strictNullChecks": true` across Node modules, tests, benchmarks, and all browser scripts under [`public/js/`](public/js/).
+* **DOM, Transport & Supply-Chain Hardening:** `0` `.innerHTML`, `0` inline `<script>` tags, `0` inline `on*` handlers, Helmet strict CSP, `safeFetch` HTTPS host allow-list, constant-time Bearer token checks (`METRICS_TOKEN` / `COLLECTOR_TOKEN`), proxy-aware IP rate limiting (`TRUST_PROXY`), `.dockerignore` secret exclusions (`test ! -e /app/.env` in CI), Gitleaks, `pip-audit`, live `redis:7-alpine` 50-concurrent Lua quota tests ([`test/redis-concurrency.test.js`](test/redis-concurrency.test.js)), and Playwright Chromium E2E tests ([`test/e2e/ui.spec.js`](test/e2e/ui.spec.js)).
+* **Observability & Probes:** `GET /health/live` (`200 { status: "live" }`), fail-closed `GET /health/ready` (`503` on broken quota persistence or stale active flows), bounded-cardinality Prometheus `GET /metrics` (Bearer/loopback-gated in production), and JSON `GET /api/metrics`.
+* **Rule-Based Traffic Advisory Engine (`src/advisory.js`):** Deterministic heuristic evaluating exact point-to-polyline incident distances (`<= 150 m` roadworks/incidents, `<= 100 m` free-flow accidents), confidence gating (`< 0.5` downgraded to `MEDIUM`), stale telemetry safety gating (`stale === true` capped strictly to `LOW`, incident escalations suppressed when `incidentsStale === true`), contextual city-center rainfall modifiers, and straight-line Haversine proximity hints (`distanceMethod: "haversine_straight_line"`).
 
 ---
 
-## 5-Minute Quickstart
+## Quickstart & 1-Command Reproducibility
 
 ### Option A: Docker Compose (Node + Redis 7 + Companion Parquet Collector)
 
@@ -103,7 +109,7 @@ cp .env.example .env
 docker compose up --build
 ```
 
-`docker-compose.yml` mounts `budget_data:/app/data/runtime`, enforces `REQUIRE_PERSISTENT_BUDGET=true`, binds Redis strictly to `127.0.0.1:6379:6379` with `--appendonly yes`, and archives snapshots into `telemetry_data`.
+[`render.yaml`](render.yaml) provides single-click Render blueprint config (`healthCheckPath: /health/live`). `docker-compose.yml` mounts `budget_data:/app/data/runtime`, enforces `REQUIRE_PERSISTENT_BUDGET=true`, binds Redis strictly to `127.0.0.1:6379:6379` with `--appendonly yes`, and archives snapshots into `telemetry_data`.
 
 ### Option B: Local Single-Instance Node Server (`REDIS_URL` Unset)
 
@@ -115,7 +121,8 @@ npm start
 
 > Omitting `TOMTOM_API_KEY` in development boots with Open-Meteo weather telemetry and OpenStreetMap fallback tiles while showing a setup banner in the UI.
 
-### Key Environment Variables
+<details>
+<summary>Key Environment Variables</summary>
 
 | Variable | Required | Default | Description |
 | --- | --- | --- | --- |
@@ -128,34 +135,28 @@ npm start
 | `METRICS_TOKEN` | No | `""` | Bearer token for `GET /api/metrics` (`404` when unset) and optional auth for `GET /metrics` |
 | `COLLECTOR_TOKEN` | No | `""` | Optional bearer token for `POST /api/collector/heartbeat` |
 
----
+</details>
 
-## Verification Commands
+### 1-Command Verification & Benchmark Reproduction
 
 ```bash
-npm run typecheck
-npm run lint
-npm test
-npm run validate:cities
-npm run verify:cities -- --schema
-npx playwright test
+npm run typecheck && npm run lint && npm test && npm run validate:cities && npm run verify:cities -- --schema && npx playwright test
 node benchmarks/load_test.js
-ruff check analytics-py --config analytics-py/pyproject.toml
-pytest -q analytics-py/tests
-python analytics-py/benchmarks/eval_forecast.py --verify
-python analytics-py/benchmarks/eval_signal_env.py --verify
+ruff check analytics-py --config analytics-py/pyproject.toml && pytest -q analytics-py/tests
+python analytics-py/benchmarks/eval_forecast.py --verify && python analytics-py/benchmarks/eval_signal_env.py --verify
 ```
 
 ---
 
-## Honest Limitations
+## Engineering Trade-Offs & Known Limitations
 
-- **City Provenance Status:** Nagpur (`50` junctions / `16` polled key corridors), Pune, and Bengaluru remain marked `"status": "experimental"` (`nagpur` currently has `0/50` per-item `sourceUrl` provenance annotations; run `TOMTOM_API_KEY=... npm run verify:cities -- --live` to verify live corridor geometry).
-- **Advisory Heuristic vs. Dispatch Modeling:** `predictDeployments()` is a deterministic rule-based advisory engine, not an AI optimizer; police station distances use straight-line Haversine distance (`distanceMethod: "haversine_straight_line"`) and do not model road routing or officer shift capacity.
-- **Single-Point Weather Context:** City-center Open-Meteo rainfall annotates advisories contextually rather than acting as an independent clearing trigger across distant corridors.
-- **Forecasting & Signal Datasets:** Committed Python benchmark tables reflect reproducible offline simulation/replay (`is_live_data=false`) until longitudinal Parquet telemetry is collected from a live deployment.
+* **Single-Region Redis & Single-Instance Fallback:** Multi-replica Lua quotas, sliding rate limits, polling leader locks, and Socket.IO pub/sub assume a single-region Redis instance (`REDIS_URL`); when `REDIS_URL` is unset, file-backed quota persistence and in-memory limiters restrict deployment to a single Node process.
+* **Experimental City Provenance & Rule-Based Advisory Scope:** Nagpur (`50` junctions / `16` polled corridors), Pune, and Bengaluru remain `"status": "experimental"` (`nagpur` currently has `0/50` per-item `sourceUrl` provenance annotations; see [`docs/CITY_VERIFICATION.md`](docs/CITY_VERIFICATION.md)), and `predictDeployments()` computes straight-line Haversine proximity (`distanceMethod: "haversine_straight_line"`) rather than road-routed dispatch or shift capacity.
+* **Offline Simulation & Replay Dataset Scope:** Committed forecasting (`synthetic_replay_benchmark`, `is_live_data=false`) and signal-control benchmarks (isolated single intersection with no downstream spillback coupling, finite-horizon right-censored at `1800s`) validate pipeline methodology until longitudinal live Parquet telemetry is collected.
+
+---
 
 ## License
 
-- Software source code: [MIT License](LICENSE)
-- City & telemetry attribution details: [DATA_LICENSE.md](config/cities/DATA_LICENSE.md)
+* Software source code: [MIT License](LICENSE)
+* City & telemetry attribution details: [DATA_LICENSE.md](config/cities/DATA_LICENSE.md)
