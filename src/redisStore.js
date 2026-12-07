@@ -88,6 +88,7 @@ function nextUtcMidnightEpochSec(now = new Date()) {
  *   getRaw: (key: string) => Promise<string | null>,
  *   ttl: (key: string) => Promise<number>,
  *   deleteKeys: (keys: string[]) => Promise<number>,
+ *   waitUntilReady: (timeoutMs?: number) => Promise<void>,
  *   ping: () => Promise<boolean>,
  *   disconnect: () => Promise<void>
  * }} RedisStore
@@ -95,22 +96,35 @@ function nextUtcMidnightEpochSec(now = new Date()) {
 
 /**
  * Safely close one ioredis client with quit + timeout fallback to disconnect.
+ * Clears its timeout handle and forces `disconnect(false)` so retry timers never
+ * keep the Node.js event loop alive.
  * @param {import('ioredis').Redis} client
  * @returns {Promise<void>}
  */
 async function closeRedisClient(client) {
+  if (client.status === 'end') return;
+  /** @type {ReturnType<typeof setTimeout> | null} */
+  let timer = null;
   try {
-    if (client.status === 'end') return;
-    await Promise.race([
-      client.quit(),
-      new Promise((resolve) => setTimeout(resolve, 1500))
-    ]);
+    if (client.status === 'ready') {
+      await Promise.race([
+        client.quit(),
+        new Promise((resolve) => {
+          timer = setTimeout(() => resolve(undefined), 1500);
+          timer.unref();
+        })
+      ]);
+    }
   } catch (_) {
     // Ignore errors during shutdown and force socket close below if needed.
   } finally {
+    if (timer !== null) {
+      clearTimeout(timer);
+    }
     try {
-      if (client.status !== 'end') {
-        client.disconnect();
+      const currentStatus = /** @type {string} */ (client.status);
+      if (currentStatus !== 'end') {
+        client.disconnect(false);
       }
     } catch (_) {
       // ignore cleanup error
@@ -231,6 +245,36 @@ function createRedisStore(redisUrl, options = {}) {
     async deleteKeys(keys) {
       if (!Array.isArray(keys) || keys.length === 0) return 0;
       return client.del(...keys);
+    },
+
+    async waitUntilReady(timeoutMs = connectTimeout) {
+      if (client.status === 'ready') return;
+      if (client.status === 'end') {
+        throw new Error('Redis client is already closed');
+      }
+      const waitMs = Number(timeoutMs) > 0 ? Number(timeoutMs) : connectTimeout;
+      await new Promise((resolve, reject) => {
+        const cleanup = () => {
+          clearTimeout(timer);
+          client.off('ready', onReady);
+          client.off('end', onEnd);
+        };
+        const onReady = () => {
+          cleanup();
+          resolve(undefined);
+        };
+        const onEnd = () => {
+          cleanup();
+          reject(new Error('Redis connection closed before becoming ready'));
+        };
+        const timer = setTimeout(() => {
+          cleanup();
+          reject(new Error(`Redis connection timed out after ${waitMs}ms (status=${client.status})`));
+        }, waitMs);
+        timer.unref();
+        client.once('ready', onReady);
+        client.once('end', onEnd);
+      });
     },
 
     async ping() {

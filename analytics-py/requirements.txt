@@ -1,6 +1,6 @@
 numpy>=2.0,<3
 pandas>=2.2,<4
-pyarrow>=16.0,<21
+pyarrow>=23.0.1,<24
 scikit-learn>=1.5,<2
 httpx>=0.27,<1
 gymnasium>=0.29,<2

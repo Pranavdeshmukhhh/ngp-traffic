@@ -83,6 +83,7 @@ function createMockRedisStore({ throwOnQuota = false, throwOnRateLimit = false }
       }
       return deleted;
     },
+    async waitUntilReady() {},
     async ping() {
       return true;
     },
@@ -147,6 +148,9 @@ test('Distributed rate limiter enforces atomic limit across requests and falls b
     }
     assert.deepEqual(fallbackStatuses, [200, 200, 200, 429]);
   } finally {
+    if (typeof server.closeAllConnections === 'function') {
+      server.closeAllConnections();
+    }
     await new Promise((resolve) => server.close(resolve));
   }
 });
@@ -213,6 +217,18 @@ test('Polling leader lock ensures only one replica polls upstream per city', asy
   await mgrB.releaseLeaderLocks();
 });
 
+test('createRedisStore waitUntilReady rejects cleanly and disconnect leaves zero hanging handles on unreachable host', async () => {
+  const unreachable = createRedisStore('redis://127.0.0.1:1', {
+    connectTimeoutMs: 150,
+    commandTimeoutMs: 150
+  });
+  try {
+    await assert.rejects(() => unreachable.waitUntilReady(150), /timed out|closed/i);
+  } finally {
+    await unreachable.disconnect();
+  }
+});
+
 test(
   'Live Redis concurrency: 50 concurrent tryConsume calls across 2 UpstreamBudget instances cap strictly at 10',
   {
@@ -231,9 +247,16 @@ test(
     const leaderCity = `testcity-${runId}`;
 
     t.after(async () => {
-      await storeA.deleteKeys([budgetKey, rlKey, `ngp:poll:leader:${leaderCity}`]);
-      await Promise.all([storeA.disconnect(), storeB.disconnect()]);
+      try {
+        await storeA.deleteKeys([budgetKey, rlKey, `ngp:poll:leader:${leaderCity}`]);
+      } catch (_) {
+        // Ignore cleanup errors when Redis never became writable so disconnect always runs.
+      } finally {
+        await Promise.allSettled([storeA.disconnect(), storeB.disconnect()]);
+      }
     });
+
+    await Promise.all([storeA.waitUntilReady(), storeB.waitUntilReady()]);
 
     const pong = await storeA.ping();
     assert.equal(pong, true);
