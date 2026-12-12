@@ -31,6 +31,7 @@ services:
       BUDGET_STATE_FILE: /app/data/runtime/upstream-budget.json
       REQUIRE_PERSISTENT_BUDGET: "true"
       REDIS_URL: redis://redis:6379
+      FORECAST_SERVICE_URL: http://forecasting:8000
     volumes:
       - budget_data:/app/data/runtime
     read_only: true
@@ -63,6 +64,26 @@ services:
       - /app/analytics-py/data/parquet
     volumes:
       - telemetry_data:/app/analytics-py/data/parquet
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    restart: unless-stopped
+
+  forecasting:
+    build:
+      context: .
+      dockerfile: forecasting/Dockerfile
+    ports:
+      - "127.0.0.1:8000:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2)"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
     read_only: true
     tmpfs:
       - /tmp

@@ -72,11 +72,39 @@
     return requestJson(`/api/route?${params.toString()}`, signal);
   }
 
+  /**
+   * Request a 5/10/15-min STGNN congestion forecast via the same-origin proxy.
+   * @param {string} cityId
+   * @param {5 | 10 | 15} [horizonMin]
+   * @param {AbortSignal} [signal]
+   * @returns {Promise<NgpForecastResponse>}
+   */
+  async function fetchForecast(cityId, horizonMin = 15, signal) {
+    const params = new URLSearchParams({
+      horizon: String(horizonMin),
+      city: cityId
+    });
+    const res = await fetch(`/api/forecast?${params.toString()}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{}',
+      signal
+    });
+    const data = /** @type {NgpForecastResponse & { error?: string }} */ (
+      await res.json().catch(() => ({}))
+    );
+    if (!res.ok) {
+      throw new Error(data && data.error ? String(data.error) : `HTTP ${res.status}`);
+    }
+    return data;
+  }
+
   window.NGP_API = {
     fetchCities,
     fetchCityDetail,
     fetchState,
     searchPlaces,
-    fetchRoute
+    fetchRoute,
+    fetchForecast
   };
 })();

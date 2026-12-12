@@ -1,0 +1,449 @@
+{
+  "benchmark": "nagpur_15min_congestion_forecasting",
+  "seed": 42,
+  "mape_floor_pct": 1.0,
+  "graph": {
+    "num_nodes": 16,
+    "num_edges": 31,
+    "k_nn": 3,
+    "sigma_km": 2.0339,
+    "connected_components": 1
+  },
+  "dataset": {
+    "data_source": "synthetic_nagpur_graph_telemetry",
+    "is_live_data": false,
+    "provenance_note": "DETERMINISTIC SYNTHETIC TELEMETRY FALLBACK (no .parquet files found under analytics-py/data/parquet) \u2014 NOT live Nagpur TomTom logs. 21d @ 5-min resolution, seed=42, Nagpur 16-node graph.",
+    "num_nodes": 16,
+    "num_features": 9,
+    "lookback_steps": 12,
+    "horizon_steps": 3,
+    "purge_steps": 3,
+    "purge_minutes": 15,
+    "splits": {
+      "train": {
+        "samples": 3941,
+        "dropped_windows": 278,
+        "peak_samples": 726,
+        "offpeak_samples": 3215,
+        "input_start": "2026-01-04T00:00:00+00:00",
+        "anchor_start": "2026-01-04T00:55:00+00:00",
+        "anchor_end": "2026-01-18T16:25:00+00:00",
+        "target_end": "2026-01-18T16:40:00+00:00"
+      },
+      "val": {
+        "samples": 854,
+        "dropped_windows": 39,
+        "peak_samples": 223,
+        "offpeak_samples": 631,
+        "input_start": "2026-01-18T17:00:00+00:00",
+        "anchor_start": "2026-01-18T17:55:00+00:00",
+        "anchor_end": "2026-01-21T20:15:00+00:00",
+        "target_end": "2026-01-21T20:30:00+00:00"
+      },
+      "test": {
+        "samples": 843,
+        "dropped_windows": 45,
+        "peak_samples": 153,
+        "offpeak_samples": 690,
+        "input_start": "2026-01-21T20:50:00+00:00",
+        "anchor_start": "2026-01-21T21:45:00+00:00",
+        "anchor_end": "2026-01-24T23:40:00+00:00",
+        "target_end": "2026-01-24T23:55:00+00:00"
+      }
+    }
+  },
+  "models": {
+    "persistence": {
+      "display_name": "Naive Persistence",
+      "metrics": {
+        "overall": {
+          "mae": 2.9426,
+          "rmse": 4.0298,
+          "mape": 12.2719
+        },
+        "by_horizon": {
+          "5m": {
+            "mae": 2.1467,
+            "rmse": 2.8219,
+            "mape": 9.1327
+          },
+          "10m": {
+            "mae": 3.0479,
+            "rmse": 4.0848,
+            "mape": 12.7425
+          },
+          "15m": {
+            "mae": 3.6331,
+            "rmse": 4.906,
+            "mape": 14.9405
+          }
+        },
+        "regimes": {
+          "peak": {
+            "samples": 153,
+            "overall": {
+              "mae": 3.4169,
+              "rmse": 4.6714,
+              "mape": 6.9303
+            },
+            "by_horizon": {
+              "5m": {
+                "mae": 2.354,
+                "rmse": 3.1287,
+                "mape": 4.7278
+              },
+              "10m": {
+                "mae": 3.5443,
+                "rmse": 4.7074,
+                "mape": 7.1558
+              },
+              "15m": {
+                "mae": 4.3524,
+                "rmse": 5.7895,
+                "mape": 8.9073
+              }
+            }
+          },
+          "offpeak": {
+            "samples": 690,
+            "overall": {
+              "mae": 2.8374,
+              "rmse": 3.8731,
+              "mape": 13.4564
+            },
+            "by_horizon": {
+              "5m": {
+                "mae": 2.1007,
+                "rmse": 2.7493,
+                "mape": 10.1095
+              },
+              "10m": {
+                "mae": 2.9379,
+                "rmse": 3.9335,
+                "mape": 13.9814
+              },
+              "15m": {
+                "mae": 3.4736,
+                "rmse": 4.6876,
+                "mape": 16.2783
+              }
+            }
+          }
+        }
+      },
+      "latency_ms": {
+        "p50_ms": 0.0248,
+        "p95_ms": 0.0292,
+        "mean_ms": 0.0267,
+        "runs": 100
+      },
+      "checkpoint_mb": 0.0,
+      "train_time_sec": 0.0,
+      "details": {
+        "param_count": 0
+      }
+    },
+    "xgboost": {
+      "display_name": "XGBoost (Lag + Cyclical)",
+      "metrics": {
+        "overall": {
+          "mae": 2.3017,
+          "rmse": 3.1892,
+          "mape": 9.9251
+        },
+        "by_horizon": {
+          "5m": {
+            "mae": 1.8885,
+            "rmse": 2.501,
+            "mape": 8.2251
+          },
+          "10m": {
+            "mae": 2.3973,
+            "rmse": 3.2967,
+            "mape": 10.3443
+          },
+          "15m": {
+            "mae": 2.6194,
+            "rmse": 3.6593,
+            "mape": 11.2058
+          }
+        },
+        "regimes": {
+          "peak": {
+            "samples": 153,
+            "overall": {
+              "mae": 2.5854,
+              "rmse": 3.6519,
+              "mape": 5.1538
+            },
+            "by_horizon": {
+              "5m": {
+                "mae": 2.044,
+                "rmse": 2.7796,
+                "mape": 4.0788
+              },
+              "10m": {
+                "mae": 2.7019,
+                "rmse": 3.7849,
+                "mape": 5.3738
+              },
+              "15m": {
+                "mae": 3.0103,
+                "rmse": 4.2376,
+                "mape": 6.0088
+              }
+            }
+          },
+          "offpeak": {
+            "samples": 690,
+            "overall": {
+              "mae": 2.2388,
+              "rmse": 3.0772,
+              "mape": 10.9831
+            },
+            "by_horizon": {
+              "5m": {
+                "mae": 1.854,
+                "rmse": 2.4349,
+                "mape": 9.1445
+              },
+              "10m": {
+                "mae": 2.3297,
+                "rmse": 3.1783,
+                "mape": 11.4465
+              },
+              "15m": {
+                "mae": 2.5327,
+                "rmse": 3.5182,
+                "mape": 12.3582
+              }
+            }
+          }
+        }
+      },
+      "latency_ms": {
+        "p50_ms": 8.0187,
+        "p95_ms": 10.2116,
+        "mean_ms": 8.4862,
+        "runs": 100
+      },
+      "checkpoint_mb": 1.3618,
+      "train_time_sec": 25.215,
+      "details": {
+        "n_estimators_max": 350,
+        "best_iterations": [
+          335,
+          345,
+          308
+        ]
+      }
+    },
+    "temporal_gru": {
+      "display_name": "Temporal-Only GRU",
+      "metrics": {
+        "overall": {
+          "mae": 2.2169,
+          "rmse": 3.0966,
+          "mape": 9.5601
+        },
+        "by_horizon": {
+          "5m": {
+            "mae": 1.8491,
+            "rmse": 2.4586,
+            "mape": 8.0504
+          },
+          "10m": {
+            "mae": 2.3107,
+            "rmse": 3.2008,
+            "mape": 9.9801
+          },
+          "15m": {
+            "mae": 2.491,
+            "rmse": 3.5323,
+            "mape": 10.6496
+          }
+        },
+        "regimes": {
+          "peak": {
+            "samples": 153,
+            "overall": {
+              "mae": 2.4385,
+              "rmse": 3.5015,
+              "mape": 4.851
+            },
+            "by_horizon": {
+              "5m": {
+                "mae": 1.9637,
+                "rmse": 2.6857,
+                "mape": 3.9287
+              },
+              "10m": {
+                "mae": 2.5619,
+                "rmse": 3.6298,
+                "mape": 5.0918
+              },
+              "15m": {
+                "mae": 2.7899,
+                "rmse": 4.0489,
+                "mape": 5.5326
+              }
+            }
+          },
+          "offpeak": {
+            "samples": 690,
+            "overall": {
+              "mae": 2.1678,
+              "rmse": 2.9995,
+              "mape": 10.6042
+            },
+            "by_horizon": {
+              "5m": {
+                "mae": 1.8237,
+                "rmse": 2.4054,
+                "mape": 8.9644
+              },
+              "10m": {
+                "mae": 2.255,
+                "rmse": 3.0977,
+                "mape": 11.0641
+              },
+              "15m": {
+                "mae": 2.4247,
+                "rmse": 3.4072,
+                "mape": 11.7843
+              }
+            }
+          }
+        }
+      },
+      "latency_ms": {
+        "p50_ms": 2.4577,
+        "p95_ms": 4.122,
+        "mean_ms": 2.689,
+        "runs": 100
+      },
+      "checkpoint_mb": 0.074,
+      "train_time_sec": 134.821,
+      "details": {
+        "num_nodes": 16,
+        "in_features": 9,
+        "horizon": 3,
+        "node_emb_dim": 8,
+        "hidden_dim": 64,
+        "num_layers": 1,
+        "dropout": 0.1,
+        "best_epoch": 30,
+        "epochs_run": 30,
+        "max_epochs": 30,
+        "seed": 42,
+        "best_val_mae": 2.2626,
+        "param_count": 18243
+      }
+    },
+    "stgnn": {
+      "display_name": "STGNN (Road Graph A)",
+      "metrics": {
+        "overall": {
+          "mae": 2.2252,
+          "rmse": 3.1078,
+          "mape": 9.595
+        },
+        "by_horizon": {
+          "5m": {
+            "mae": 1.8516,
+            "rmse": 2.4646,
+            "mape": 8.0584
+          },
+          "10m": {
+            "mae": 2.3172,
+            "rmse": 3.2124,
+            "mape": 10.0068
+          },
+          "15m": {
+            "mae": 2.5068,
+            "rmse": 3.547,
+            "mape": 10.7199
+          }
+        },
+        "regimes": {
+          "peak": {
+            "samples": 153,
+            "overall": {
+              "mae": 2.4111,
+              "rmse": 3.4633,
+              "mape": 4.7995
+            },
+            "by_horizon": {
+              "5m": {
+                "mae": 1.9491,
+                "rmse": 2.6723,
+                "mape": 3.8952
+              },
+              "10m": {
+                "mae": 2.523,
+                "rmse": 3.5875,
+                "mape": 5.016
+              },
+              "15m": {
+                "mae": 2.7611,
+                "rmse": 3.9966,
+                "mape": 5.4874
+              }
+            }
+          },
+          "offpeak": {
+            "samples": 690,
+            "overall": {
+              "mae": 2.184,
+              "rmse": 3.0233,
+              "mape": 10.6584
+            },
+            "by_horizon": {
+              "5m": {
+                "mae": 1.83,
+                "rmse": 2.4162,
+                "mape": 8.9815
+              },
+              "10m": {
+                "mae": 2.2715,
+                "rmse": 3.1232,
+                "mape": 11.1135
+              },
+              "15m": {
+                "mae": 2.4505,
+                "rmse": 3.4394,
+                "mape": 11.8801
+              }
+            }
+          }
+        }
+      },
+      "latency_ms": {
+        "p50_ms": 4.8123,
+        "p95_ms": 5.7875,
+        "mean_ms": 4.9311,
+        "runs": 100
+      },
+      "checkpoint_mb": 0.095,
+      "train_time_sec": 279.482,
+      "details": {
+        "num_nodes": 16,
+        "in_features": 9,
+        "horizon": 3,
+        "node_emb_dim": 8,
+        "hidden_dim": 32,
+        "num_blocks": 1,
+        "spatial_hops": 2,
+        "kernel_size": 3,
+        "dropout": 0.1,
+        "adj_mode": "road",
+        "best_epoch": 30,
+        "epochs_run": 30,
+        "max_epochs": 30,
+        "seed": 42,
+        "best_val_mae": 2.2519,
+        "param_count": 21891
+      }
+    }
+  }
+}

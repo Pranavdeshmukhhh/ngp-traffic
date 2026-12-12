@@ -882,6 +882,115 @@ body {
   background: #7F1D1D;
 }
 
+/* Floating STGNN Forecast Pill (Translucent Apple-style Chrome) */
+.forecast-pill {
+  position: fixed;
+  bottom: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 900;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 10px 6px 14px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.78);
+  backdrop-filter: blur(18px) saturate(180%);
+  -webkit-backdrop-filter: blur(18px) saturate(180%);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-md);
+  color: var(--text-primary);
+  font-size: 12px;
+  max-width: calc(100vw - 32px);
+  transition: opacity 180ms ease, transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+[data-theme="dark"] .forecast-pill {
+  background: rgba(15, 23, 42, 0.78);
+}
+
+.forecast-pill-title {
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+
+.forecast-horizon-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 999px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+}
+
+.forecast-horizon-btn {
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 500;
+  padding: 3px 9px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease, transform 90ms ease-out;
+}
+
+.forecast-horizon-btn:hover {
+  color: var(--text-primary);
+}
+
+.forecast-horizon-btn:active {
+  transform: scale(0.96);
+}
+
+.forecast-horizon-btn.active {
+  background: var(--surface);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-sm);
+}
+
+.forecast-meta {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 240px;
+}
+
+.forecast-meta.error {
+  color: var(--moderate);
+}
+
+.forecast-close-btn {
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .forecast-pill,
+  .forecast-horizon-btn {
+    transition: opacity 150ms ease;
+    transform: none;
+  }
+  .forecast-pill {
+    transform: translateX(-50%);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .forecast-pill,
+  [data-theme="dark"] .forecast-pill {
+    background: var(--surface);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}
+
 /* Leaflet Overrides */
 .leaflet-control-zoom {
   border: 1px solid var(--border) !important;
@@ -955,6 +1064,13 @@ body {
 
 /* Mobile Responsive Bottom Sheet */
 @media (max-width: 768px) {
+  .forecast-pill {
+    bottom: 52px;
+    max-width: calc(100vw - 24px);
+    gap: 6px;
+    padding: 5px 8px 5px 10px;
+  }
+
   .traffic-legend {
     bottom: 12px;
     left: 12px;

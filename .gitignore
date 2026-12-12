@@ -19,6 +19,16 @@ analytics-py/data/parquet/
 analytics-py/.venv/
 analytics-py/.pytest_cache/
 analytics-py/.ruff_cache/
+
+# STGNN forecasting regenerable/bulky artifacts (keep stgnn_road.pt, JSONs, and PNG plots tracked)
+forecasting/.venv/
+forecasting/.pytest_cache/
+forecasting/.ruff_cache/
+forecasting/results/test_predictions.npz
+forecasting/results/checkpoints/xgboost_baseline.zip
+forecasting/results/checkpoints/stgnn_identity.pt
+forecasting/results/checkpoints/temporal_gru.pt
+.pytest_cache/
 **/__pycache__/
 *.pyc
 test-results/

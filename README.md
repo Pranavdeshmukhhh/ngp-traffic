@@ -14,6 +14,7 @@ Horizontally scalable real-time urban traffic telemetry proxy, dual-route compar
 | **Multi-Replica Coordination** | Atomic Redis 7 Lua scripts for daily upstream quotas, sliding rate limits, and polling leader locks + `@socket.io/redis-adapter` (optional local fallback when `REDIS_URL` is unset) |
 | **3-Regime Signal Control (`20` seeds)** | **`13.56%–58.42%` queue reduction** vs fixed-time (`balanced` `-2.60 [-2.79, -2.40]` veh, `directional_peak_shift` `-9.89 [-10.99, -8.77]` veh, `lane_capacity_incident` `-2.27 [-3.26, -1.32]` veh; 95% paired CIs) |
 | **Congestion Forecasting (Replay)** | `HistGradientBoosting` cuts RMSE vs persistence by **`+18.7%`** at 15 min (`3.4554` vs `4.2480`) and **`+30.1%`** at 30 min (`4.4892` vs `6.4262`) |
+| **15-Min STGNN Forecasting (Synthetic Fallback)** | Controlled ablation on Nagpur's 16-node road graph cuts **Peak-hour MAE by `+3.63%`** (`2.411` vs `2.502`, 95% block-boot CI `[+0.056, +0.126]`; `+4.17%` at `+15m`) vs. `0.30%` Off-Peak (`n.s.`), with **`4.81 ms` p50 CPU** & **`0.095 MB`** checkpoint |
 | **Type Safety, Security & E2E** | Strict `checkJs` (`0 @ts-ignore`), `0 .innerHTML` / inline scripts, Bearer/loopback-gated `/metrics`, Playwright E2E, live Redis CI tests |
 
 ## Why This Exists
@@ -28,8 +29,9 @@ flowchart LR
     E <-->|"Atomic Lua Quota, Rate Limit and Leader Lock"| R["Redis 7 (Optional Multi-Replica Store)"]
     E -->|"safeFetch (HTTPS + Host Allow-List)"| T["TomTom Flow, Incidents, Search, Routing and Open-Meteo"]
     E -->|"GET /api/state (JSON)"| P["Python Collector (telemetry_logger.py)"]
+    E -->|"POST /api/forecast (Nagpur Only)"| F["FastAPI STGNN Microservice (forecasting/serve.py)"]
     P -->|"Immutable Chunks"| Q["Date-Partitioned Parquet (city= / date=)"]
-    Q -->|"As-Of Time-Aligned Features"| M["Offline ITS Benchmarks (eval_forecast.py and eval_signal_env.py)"]
+    Q -->|"As-Of Time-Aligned Features"| M["Offline ITS Benchmarks (eval_forecast.py, eval_signal_env.py, forecasting/)"]
 ```
 
 * **Zero Simulation Loop & Zero Client Key Exposure:** Serves real TomTom corridor telemetry and Open-Meteo rainfall ([CC BY 4.0](https://open-meteo.com/)) behind Express proxies and bounded LRU caches (`tileCache`, `basemapTileCache`, `searchCache`).
@@ -88,6 +90,39 @@ flowchart LR
 | `directional_peak_shift` | 16.94 veh | 7.04 veh | `-9.89 [-10.99, -8.77]` veh (`+58.42%`) | `+58.31%` |
 | `lane_capacity_incident` | 16.75 veh | 14.48 veh | `-2.27 [-3.26, -1.32]` veh (`+13.56%`) | `+13.65%` |
 
+### 4. 15-Minute Nagpur STGNN Congestion Forecasting (`forecasting/results/`)
+
+> **Provenance Notice:** Local Parquet telemetry logs were absent (`analytics-py/data/parquet/`), so committed benchmarks evaluate the deterministic **`synthetic_nagpur_graph_telemetry`** fallback (`is_live_data=false`, `21 days` @ `5-min` intervals, `seed=42`, `16` TomTom-polled Nagpur key junctions, `31` symmetric $k=3$ Gaussian-kernel edges, $\sigma = 2.0339\text{ km}$) — **NOT** live-logged Nagpur TomTom telemetry. To retrain and benchmark on real collected Parquet logs, run `python -m forecasting.train_bench --parquet-dir analytics-py/data/parquet --no-synthetic-fallback`.
+
+All 4 models share the exact chronological `70 / 15 / 15` timeline-first split (`train=3,941`, `val=854`, `test=843` = `153` Peak / `690` Off-Peak) with a strict `15-min` purge gap, zero `bfill`, and train-only scaling (`MAPE` floored at `max(|y_true|, 1.0)` for `0%` free-flow safety).
+
+#### 4-Model Horizon Comparison (`forecasting/results/benchmark_results.json`)
+
+| Model | 5m MAE / RMSE / MAPE | 10m MAE / RMSE / MAPE | 15m MAE / RMSE / MAPE | Overall MAE | Peak MAE / 15m RMSE | Latency p50 / p95 (ms) | Ckpt (MB) |
+| --- | --- | --- | --- | ---: | --- | ---: | ---: |
+| `persistence` | 2.147 / 2.822 / 9.13% | 3.048 / 4.085 / 12.74% | 3.633 / 4.906 / 14.94% | 2.943 | 3.417 / 5.790 | 0.02 / 0.03 | 0.000 |
+| `xgboost` | 1.889 / 2.501 / 8.23% | 2.397 / 3.297 / 10.34% | 2.619 / 3.659 / 11.21% | 2.302 | 2.585 / 4.238 | 8.02 / 10.21 | 1.362 |
+| `temporal_gru` (64-dim) | **1.849 / 2.459 / 8.05%** | **2.311 / 3.201 / 9.98%** | **2.491 / 3.532 / 10.65%** | **2.217** | 2.439 / 4.049 | 2.46 / 4.12 | 0.074 |
+| `stgnn` (Road `A`, 32-dim) | 1.852 / 2.465 / 8.06% | 2.317 / 3.212 / 10.01% | 2.507 / 3.547 / 10.72% | 2.225 | **2.411 / 3.997** | 4.81 / 5.79 | 0.095 |
+
+#### Spatial Spillover Ablation (`forecasting/results/ablation_results.json`)
+
+Exact parameter-matched ablation (`21,891` params, `seed=42`, `30` epochs) comparing `NagpurSTGNN` with normalized road graph $\hat{A} = \tilde{D}^{-1/2}(W+I)\tilde{D}^{-1/2}$ vs. Identity $I_{16}$ (zero cross-node message passing), evaluated with a 30-min (`block_size=6`) paired moving-block bootstrap (`2,000` resamples):
+
+| Regime | Test Windows | Identity `I` MAE | Road `A` MAE | ΔMAE (`I − A`) [95% Block-Boot CI] | % Gain | Sig (95%) |
+| --- | ---: | ---: | ---: | --- | ---: | :---: |
+| **Overall** | 843 | 2.2471 | 2.2252 | `+0.0219 [+0.0103, +0.0340]` | `+0.97%` | **YES** |
+| **Peak Hours (IST)** | 153 | 2.5020 | 2.4111 | **`+0.0909 [+0.0555, +0.1256]`** | **`+3.63%`** | **YES** |
+| — Peak `+15m` | 153 | 2.8812 | 2.7611 | **`+0.1201 [+0.0672, +0.1723]`** | **`+4.17%`** | **YES** |
+| **Off-Peak** | 690 | 2.1906 | 2.1840 | `+0.0066 [-0.0039, +0.0165]` | `+0.30%` | no |
+
+* **Charts:** [`benchmark_horizon_comparison.png`](forecasting/results/benchmark_horizon_comparison.png) · [`spatial_ablation_peak_vs_offpeak.png`](forecasting/results/spatial_ablation_peak_vs_offpeak.png) · [`nagpur_forecast_sample_trace.png`](forecasting/results/nagpur_forecast_sample_trace.png)
+* **Honest Capacity & Failure-Mode Analysis:**
+  * *Peak vs. Off-Peak trade-off:* `STGNN` beats every baseline across all horizons during IST Peak Hours (where cross-junction spillover is active), while the wider `64`-dim `Temporal GRU` edges out the compact `32`-dim `STGNN` by `0.008` MAE on the 82%-Off-Peak aggregate (where graph gain is `+0.30%`, `n.s.`).
+  * *Unannounced crash onset:* All causal models miss the initial `+15m` spike of an unobserved crash; once detected at time $t$, `STGNN` propagates 2-hop queue spillback and recovery waves across adjacent junctions.
+  * *Live-transfer limits:* Undirected Haversine $k=3$ edges ignore one-way streets, flyovers, and directional rush asymmetry; Nagpur's `3.76 km` median spacing between polled key junctions allows waves to dissipate via unmonitored intermediate roads.
+  * *Serving caveats:* `serve.py` keeps its 12-step live snapshot ring buffer in process memory (single-replica; externalize to Redis for horizontal scaling), serves Nagpur only (`501` for non-Nagpur cities), and displays heuristic `±MAE` uncertainty bands rather than calibrated conformal 95% intervals.
+
 ---
 
 ## Security, Concurrency & Advisory Architecture
@@ -134,8 +169,19 @@ npm start
 | `REQUIRE_PERSISTENT_BUDGET` | No | `false` | Fail closed when persistent quota storage (Redis or disk) is unavailable |
 | `METRICS_TOKEN` | No | `""` | Bearer token for `GET /api/metrics` (`404` when unset) and optional auth for `GET /metrics` |
 | `COLLECTOR_TOKEN` | No | `""` | Optional bearer token for `POST /api/collector/heartbeat` |
+| `FORECAST_SERVICE_URL` | No | `""` | Optional FastAPI STGNN sidecar URL (`http://127.0.0.1:8000` locally, `http://forecasting:8000` in Compose) for `POST /api/forecast` |
 
 </details>
+
+### Option C: Local STGNN Forecast Microservice + Map Overlay
+
+```bash
+python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch>=2.2,<3"
+python -m pip install -r forecasting/requirements.txt
+uvicorn forecasting.serve:app --host 127.0.0.1 --port 8000
+# In another shell, point Express at the local sidecar and toggle "15-min Forecast" in the Layers menu:
+FORECAST_SERVICE_URL=http://127.0.0.1:8000 npm start
+```
 
 ### 1-Command Verification & Benchmark Reproduction
 
@@ -144,6 +190,8 @@ npm run typecheck && npm run lint && npm test && npm run validate:cities && npm 
 node benchmarks/load_test.js
 ruff check analytics-py --config analytics-py/pyproject.toml && pytest -q analytics-py/tests
 python analytics-py/benchmarks/eval_forecast.py --verify && python analytics-py/benchmarks/eval_signal_env.py --verify
+ruff check forecasting --config analytics-py/pyproject.toml && pytest -q forecasting/tests
+python -m forecasting.train_bench --seed 42 && python -m forecasting.ablation --seed 42 --reuse-road-ckpt
 ```
 
 ---

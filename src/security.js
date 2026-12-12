@@ -80,7 +80,21 @@ const envSchema = z.object({
       } catch (_) {
         return false;
       }
-    }, 'REDIS_URL must be a valid redis:// or rediss:// URL')
+    }, 'REDIS_URL must be a valid redis:// or rediss:// URL'),
+  FORECAST_SERVICE_URL: z
+    .string()
+    .optional()
+    .default('')
+    .transform((v) => v.trim().replace(/\/+$/, ''))
+    .refine((v) => {
+      if (!v) return true;
+      try {
+        const parsed = new URL(v);
+        return (parsed.protocol === 'http:' || parsed.protocol === 'https:') && Boolean(parsed.host);
+      } catch (_) {
+        return false;
+      }
+    }, 'FORECAST_SERVICE_URL must be a valid http:// or https:// URL')
 });
 
 /**
@@ -134,7 +148,8 @@ function loadConfig(env = process.env) {
     metricsToken: data.METRICS_TOKEN,
     city: data.CITY,
     budgetStateFile: data.BUDGET_STATE_FILE,
-    redisUrl: data.REDIS_URL
+    redisUrl: data.REDIS_URL,
+    forecastServiceUrl: data.FORECAST_SERVICE_URL
   };
 }
 
@@ -174,6 +189,20 @@ const tileQuerySchema = z
 const searchQuerySchema = z
   .object({
     q: z.string().trim().min(2).max(100),
+    city: cityIdParamSchema.optional()
+  })
+  .strict();
+
+const forecastQuerySchema = z
+  .object({
+    horizon: z.coerce
+      .number()
+      .int()
+      .refine((v) => v === 5 || v === 10 || v === 15, {
+        message: 'horizon must be 5, 10, or 15'
+      })
+      .optional()
+      .default(15),
     city: cityIdParamSchema.optional()
   })
   .strict();
@@ -805,6 +834,7 @@ module.exports = {
   tileParamsSchema,
   tileQuerySchema,
   searchQuerySchema,
+  forecastQuerySchema,
   createRouteQuerySchema,
   redactSecrets,
   safeFetch,

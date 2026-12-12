@@ -115,3 +115,19 @@ jobs:
       - run: pytest -q analytics-py/tests
       - run: python analytics-py/benchmarks/eval_forecast.py --verify
       - run: python analytics-py/benchmarks/eval_signal_env.py --verify
+
+  forecasting:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: forecasting/requirements.txt
+      - run: python -m pip install --upgrade pip
+      - run: pip install --index-url https://download.pytorch.org/whl/cpu "torch>=2.2,<3"
+      - run: pip install -r forecasting/requirements.txt
+      - run: ruff check forecasting --config analytics-py/pyproject.toml
+      - run: pytest -q forecasting/tests

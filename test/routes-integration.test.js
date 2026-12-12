@@ -1092,6 +1092,83 @@ test('Integration suite: routes, mocked upstreams, failure paths, rate limits & 
     });
     assert.equal(allowed.status, 200);
   });
+
+  await t.test('POST /api/forecast enforces Nagpur-only guard, horizon validation, and upstream proxy', async () => {
+    resetStateForTests();
+
+    // Invalid horizon -> 400
+    const badHorizon = await fetch(`${baseUrl}/api/forecast?horizon=20`, { method: 'POST' });
+    assert.equal(badHorizon.status, 400);
+
+    // Non-Nagpur city explicitly rejected with 501 (never silently returning Nagpur forecasts)
+    const nonNagpur = await fetch(`${baseUrl}/api/forecast?horizon=15&city=pune`, {
+      method: 'POST'
+    });
+    assert.equal(nonNagpur.status, 501);
+    const nonNagpurBody = await nonNagpur.json();
+    assert.deepEqual(nonNagpurBody.supportedCities, ['nagpur']);
+
+    // Unconfigured FORECAST_SERVICE_URL -> clean 503
+    setTestOverrides({ config: { forecastServiceUrl: '' } });
+    const unconfigured = await fetch(`${baseUrl}/api/forecast?horizon=15&city=nagpur`, {
+      method: 'POST'
+    });
+    assert.equal(unconfigured.status, 503);
+
+    // Configured FORECAST_SERVICE_URL -> forwards Nagpur snapshot and returns 200 JSON
+    let forwardedUrl = '';
+    /** @type {any} */
+    let forwardedPayload = null;
+    setTestOverrides({
+      config: { forecastServiceUrl: 'http://127.0.0.1:8000' },
+      fetch: async (url, init) => {
+        forwardedUrl = String(url);
+        forwardedPayload = init && typeof init.body === 'string' ? JSON.parse(init.body) : null;
+        return makeJsonResponse({
+          city: 'nagpur',
+          horizon_min: 15,
+          generated_at: '2026-01-22T04:00:00+00:00',
+          model: 'NagpurSTGNN',
+          adj_mode: 'road',
+          is_live_data: false,
+          data_source: 'synthetic_nagpur_graph_telemetry',
+          input_mode: 'demo_window',
+          history_steps_observed: 0,
+          bootstrap_seeded: true,
+          live_junctions_present: 0,
+          inference_latency_ms: 4.2,
+          uncertainty_mae_pct: 2.51,
+          nodes: [
+            {
+              id: 'J001',
+              name: 'Variety Square',
+              lat: 21.1458,
+              lng: 79.0882,
+              road_type: 'major_intersection',
+              predicted_congestion_pct: 48.2,
+              current_congestion_pct: 44.0,
+              delta_pct: 4.2,
+              lower_pct: 45.7,
+              upper_pct: 50.7,
+              severity: 'moderate',
+              confidence: 'low'
+            }
+          ]
+        });
+      }
+    });
+
+    const okRes = await fetch(`${baseUrl}/api/forecast?horizon=15&city=nagpur`, {
+      method: 'POST'
+    });
+    assert.equal(okRes.status, 200);
+    const okBody = await okRes.json();
+    assert.equal(forwardedUrl, 'http://127.0.0.1:8000/api/forecast?horizon=15&city=nagpur');
+    assert.equal(forwardedPayload?.city, 'nagpur');
+    assert.equal(typeof forwardedPayload?.snapshot, 'object');
+    assert.equal(okBody.model, 'NagpurSTGNN');
+    assert.equal(okBody.nodes[0].id, 'J001');
+  });
 });
 
 test(

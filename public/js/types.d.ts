@@ -151,6 +151,38 @@ interface NgpRouteComparison {
   shortest: NgpRouteOption;
 }
 
+interface NgpForecastNode {
+  id: string;
+  name: string;
+  lat: number;
+  lng: number;
+  road_type: string;
+  predicted_congestion_pct: number;
+  current_congestion_pct: number;
+  delta_pct: number;
+  lower_pct: number;
+  upper_pct: number;
+  severity: 'clear' | 'moderate' | 'severe';
+  confidence: 'high' | 'medium' | 'low';
+}
+
+interface NgpForecastResponse {
+  city: string;
+  horizon_min: 5 | 10 | 15;
+  generated_at: string;
+  model: string;
+  adj_mode: string;
+  is_live_data: boolean;
+  data_source: string;
+  input_mode: 'live_snapshot' | 'explicit_window' | 'demo_window';
+  history_steps_observed: number;
+  bootstrap_seeded: boolean;
+  live_junctions_present: number;
+  inference_latency_ms: number;
+  uncertainty_mae_pct: number;
+  nodes: NgpForecastNode[];
+}
+
 interface NgpRouteState {
   origin: NgpPlaceResult | null;
   destination: NgpPlaceResult | null;
@@ -201,6 +233,11 @@ interface NgpApiClient {
     dest: NgpPlaceResult,
     signal?: AbortSignal
   ) => Promise<NgpRouteComparison>;
+  fetchForecast: (
+    cityId: string,
+    horizonMin?: 5 | 10 | 15,
+    signal?: AbortSignal
+  ) => Promise<NgpForecastResponse>;
 }
 
 interface NgpRenderModule {

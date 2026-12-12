@@ -51,6 +51,7 @@ const {
   tileParamsSchema,
   tileQuerySchema,
   searchQuerySchema,
+  forecastQuerySchema,
   createRouteQuerySchema,
   redactSecrets,
   safeFetch,
@@ -802,6 +803,65 @@ app.get('/api/route', routeLimiter, async (req, res) => {
   } catch (err) {
     console.warn('Routing failed:', redactKey(err instanceof Error ? err.message : err));
     return res.status(502).json({ error: 'Routing service unavailable' });
+  }
+});
+
+app.post('/api/forecast', apiLimiter, async (req, res) => {
+  const parsed = forecastQuerySchema.safeParse(req.query);
+  if (!parsed.success) {
+    return res.status(400).json({
+      error: 'Invalid forecast query: horizon must be 5, 10, or 15 with optional valid city'
+    });
+  }
+
+  const cityId = parsed.data.city || defaultCityId;
+  if (!hasCityImpl(cityId)) {
+    return res.status(400).json({ error: 'Unknown or invalid city parameter' });
+  }
+  if (cityId !== 'nagpur') {
+    return res.status(501).json({
+      error: `15-minute STGNN forecasting is currently supported for nagpur only (received "${cityId}")`,
+      supportedCities: ['nagpur']
+    });
+  }
+
+  const baseUrl = activeConfig.forecastServiceUrl;
+  if (!baseUrl) {
+    return res.status(503).json({
+      error: 'Forecast service not configured (set FORECAST_SERVICE_URL, e.g. http://127.0.0.1:8000)',
+      configured: false
+    });
+  }
+
+  const horizon = parsed.data.horizon;
+  const targetUrl = `${baseUrl}/api/forecast?horizon=${horizon}&city=nagpur`;
+  const snapshot = polling.getCityStateSnapshot('nagpur');
+  const upstreamBody =
+    req.body && typeof req.body === 'object' && Array.isArray(req.body.window)
+      ? { city: 'nagpur', window: req.body.window, scaled: Boolean(req.body.scaled) }
+      : { city: 'nagpur', snapshot };
+
+  try {
+    const upstream = await fetchImpl(targetUrl, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(upstreamBody),
+      signal: AbortSignal.timeout(3000)
+    });
+    const data = await upstream.json().catch(() => null);
+    if (!upstream.ok || !data || typeof data !== 'object') {
+      const msg =
+        data && typeof data === 'object' && 'detail' in data
+          ? String(data.detail)
+          : `Forecast service HTTP ${upstream.status}`;
+      return res.status(upstream.status >= 400 && upstream.status < 600 ? upstream.status : 502).json({
+        error: msg
+      });
+    }
+    return res.status(200).json(data);
+  } catch (err) {
+    console.warn('Forecast proxy failed:', redactKey(err instanceof Error ? err.message : err));
+    return res.status(502).json({ error: 'Forecast service unavailable' });
   }
 });
 

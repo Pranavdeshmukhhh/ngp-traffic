@@ -130,6 +130,7 @@
 
   const incidentsLayerGroup = L.layerGroup();
   const alertsLayerGroup = L.layerGroup().addTo(map);
+  const forecastLayerGroup = L.layerGroup();
   const routeLayerGroup = L.layerGroup().addTo(map);
 
   /** @type {NgpTrafficState} */
@@ -174,6 +175,13 @@
   const layerFlowCheckbox = /** @type {HTMLInputElement} */ (requireEl('layer-flow'));
   const layerIncidentsCheckbox = /** @type {HTMLInputElement} */ (requireEl('layer-incidents'));
   const layerAlertsCheckbox = /** @type {HTMLInputElement} */ (requireEl('layer-alerts'));
+  const layerForecastCheckbox = /** @type {HTMLInputElement} */ (requireEl('layer-forecast'));
+  const forecastPill = requireEl('forecast-pill');
+  const forecastMetaEl = requireEl('forecast-meta');
+  const forecastCloseBtn = requireEl('forecast-close-btn');
+  const forecastHorizonBtns = Array.from(
+    document.querySelectorAll('.forecast-horizon-btn')
+  ).map((el) => /** @type {HTMLButtonElement} */ (el));
 
   const alertsDrawer = requireEl('alerts-drawer');
   const drawerOpenBtn = requireEl('drawer-open-btn');
@@ -265,6 +273,126 @@
       map.removeLayer(alertsLayerGroup);
     }
   });
+
+  // ── 15-min STGNN Forecast Overlay ──
+  /** @type {5 | 10 | 15} */
+  let forecastHorizonMin = 15;
+  /** @type {AbortController | null} */
+  let forecastAbort = null;
+  let lastForecastFetchMs = 0;
+
+  /** @param {'clear' | 'moderate' | 'severe'} severity */
+  function forecastSeverityColor(severity) {
+    if (severity === 'severe') return '#EF4444';
+    if (severity === 'moderate') return '#F59E0B';
+    return '#10B981';
+  }
+
+  /** @param {NgpForecastResponse} data */
+  function renderForecastMarkers(data) {
+    forecastLayerGroup.clearLayers();
+    const provLabel = data.is_live_data ? 'Live Parquet ckpt' : 'Synthetic ckpt';
+    const modeNote =
+      data.input_mode === 'live_snapshot'
+        ? data.bootstrap_seeded
+          ? `live (${data.history_steps_observed}/12 steps)`
+          : 'live 60m window'
+        : 'demo window';
+
+    for (const node of data.nodes) {
+      const color = forecastSeverityColor(node.severity);
+      const deltaSign = node.delta_pct >= 0 ? `+${node.delta_pct}` : String(node.delta_pct);
+      const radius = Math.max(7, Math.min(13, 6 + Math.round(node.predicted_congestion_pct / 12)));
+      const marker = L.circleMarker([node.lat, node.lng], {
+        radius,
+        color,
+        weight: 2.2,
+        dashArray: '3 3',
+        fillColor: color,
+        fillOpacity: 0.28
+      });
+      marker.bindTooltip(
+        `${node.name} · +${data.horizon_min}m: ${node.predicted_congestion_pct}% (${deltaSign}%)`,
+        { direction: 'top', offset: [0, -8] }
+      );
+      marker.bindPopup(() =>
+        NGP_RENDER.buildPopupEl(`${node.name} (+${data.horizon_min} min Forecast)`, [
+          `Predicted: ${node.predicted_congestion_pct}% (${deltaSign}% vs now ${node.current_congestion_pct}%)`,
+          `Band (±MAE): ${node.lower_pct}% – ${node.upper_pct}% · Confidence: ${node.confidence}`,
+          `${data.model} (${provLabel}, ${modeNote}) · ${data.inference_latency_ms} ms`
+        ])
+      );
+      marker.addTo(forecastLayerGroup);
+    }
+
+    forecastMetaEl.classList.remove('error');
+    forecastMetaEl.textContent = `${provLabel} · ±${data.uncertainty_mae_pct}% · ${data.inference_latency_ms} ms`;
+  }
+
+  /** @param {5 | 10 | 15} horizon */
+  async function refreshForecastOverlay(horizon) {
+    if (!layerForecastCheckbox.checked) return;
+    if (forecastAbort) {
+      forecastAbort.abort();
+    }
+    const controller = new AbortController();
+    forecastAbort = controller;
+    forecastMetaEl.classList.remove('error');
+    forecastMetaEl.textContent = `Fetching +${horizon}m...`;
+
+    try {
+      const data = await NGP_API.fetchForecast(activeCityId, horizon, controller.signal);
+      if (forecastAbort !== controller || !layerForecastCheckbox.checked) return;
+      lastForecastFetchMs = Date.now();
+      renderForecastMarkers(data);
+    } catch (err) {
+      if (err instanceof Error && err.name === 'AbortError') return;
+      forecastLayerGroup.clearLayers();
+      forecastMetaEl.classList.add('error');
+      forecastMetaEl.textContent =
+        err instanceof Error ? err.message : 'Forecast service unavailable';
+    }
+  }
+
+  /** @param {boolean} enabled */
+  function setForecastOverlayEnabled(enabled) {
+    layerForecastCheckbox.checked = enabled;
+    forecastPill.classList.toggle('hidden', !enabled);
+    if (enabled) {
+      forecastLayerGroup.addTo(map);
+      refreshForecastOverlay(forecastHorizonMin);
+    } else {
+      if (forecastAbort) {
+        forecastAbort.abort();
+        forecastAbort = null;
+      }
+      forecastLayerGroup.clearLayers();
+      map.removeLayer(forecastLayerGroup);
+    }
+  }
+
+  layerForecastCheckbox.addEventListener('change', () => {
+    setForecastOverlayEnabled(layerForecastCheckbox.checked);
+  });
+
+  forecastCloseBtn.addEventListener('click', () => {
+    setForecastOverlayEnabled(false);
+  });
+
+  for (const btn of forecastHorizonBtns) {
+    btn.addEventListener('click', () => {
+      const raw = Number(btn.dataset.horizon);
+      /** @type {5 | 10 | 15} */
+      const nextHorizon = raw === 5 ? 5 : raw === 10 ? 10 : 15;
+      forecastHorizonMin = nextHorizon;
+      for (const other of forecastHorizonBtns) {
+        const isActive = other === btn;
+        other.classList.toggle('active', isActive);
+        other.setAttribute('aria-pressed', String(isActive));
+      }
+      refreshForecastOverlay(forecastHorizonMin);
+    });
+  }
 
   // ── Alerts Drawer Collapse ──
   /** @param {boolean} open */
@@ -416,6 +544,9 @@
     renderAll();
 
     const now = Date.now();
+    if (layerForecastCheckbox.checked && now - lastForecastFetchMs >= 30_000) {
+      refreshForecastOverlay(forecastHorizonMin);
+    }
     if (now - lastTileRefreshMs >= 120_000) {
       lastTileRefreshMs = now;
       tileVersion = now;

@@ -1,0 +1,422 @@
+{
+  "ablation": "spatial_spillover_road_graph_vs_identity",
+  "seed": 42,
+  "param_count_parity": true,
+  "dataset": {
+    "data_source": "synthetic_nagpur_graph_telemetry",
+    "is_live_data": false,
+    "provenance_note": "DETERMINISTIC SYNTHETIC TELEMETRY FALLBACK (no .parquet files found under analytics-py/data/parquet) \u2014 NOT live Nagpur TomTom logs. 21d @ 5-min resolution, seed=42, Nagpur 16-node graph.",
+    "num_nodes": 16,
+    "num_features": 9,
+    "lookback_steps": 12,
+    "horizon_steps": 3,
+    "purge_steps": 3,
+    "purge_minutes": 15,
+    "splits": {
+      "train": {
+        "samples": 3941,
+        "dropped_windows": 278,
+        "peak_samples": 726,
+        "offpeak_samples": 3215,
+        "input_start": "2026-01-04T00:00:00+00:00",
+        "anchor_start": "2026-01-04T00:55:00+00:00",
+        "anchor_end": "2026-01-18T16:25:00+00:00",
+        "target_end": "2026-01-18T16:40:00+00:00"
+      },
+      "val": {
+        "samples": 854,
+        "dropped_windows": 39,
+        "peak_samples": 223,
+        "offpeak_samples": 631,
+        "input_start": "2026-01-18T17:00:00+00:00",
+        "anchor_start": "2026-01-18T17:55:00+00:00",
+        "anchor_end": "2026-01-21T20:15:00+00:00",
+        "target_end": "2026-01-21T20:30:00+00:00"
+      },
+      "test": {
+        "samples": 843,
+        "dropped_windows": 45,
+        "peak_samples": 153,
+        "offpeak_samples": 690,
+        "input_start": "2026-01-21T20:50:00+00:00",
+        "anchor_start": "2026-01-21T21:45:00+00:00",
+        "anchor_end": "2026-01-24T23:40:00+00:00",
+        "target_end": "2026-01-24T23:55:00+00:00"
+      }
+    }
+  },
+  "models": {
+    "road": {
+      "metrics": {
+        "overall": {
+          "mae": 2.2252,
+          "rmse": 3.1078,
+          "mape": 9.595
+        },
+        "by_horizon": {
+          "5m": {
+            "mae": 1.8516,
+            "rmse": 2.4646,
+            "mape": 8.0584
+          },
+          "10m": {
+            "mae": 2.3172,
+            "rmse": 3.2124,
+            "mape": 10.0068
+          },
+          "15m": {
+            "mae": 2.5068,
+            "rmse": 3.547,
+            "mape": 10.7199
+          }
+        },
+        "regimes": {
+          "peak": {
+            "samples": 153,
+            "overall": {
+              "mae": 2.4111,
+              "rmse": 3.4633,
+              "mape": 4.7995
+            },
+            "by_horizon": {
+              "5m": {
+                "mae": 1.9491,
+                "rmse": 2.6723,
+                "mape": 3.8952
+              },
+              "10m": {
+                "mae": 2.523,
+                "rmse": 3.5875,
+                "mape": 5.016
+              },
+              "15m": {
+                "mae": 2.7611,
+                "rmse": 3.9966,
+                "mape": 5.4874
+              }
+            }
+          },
+          "offpeak": {
+            "samples": 690,
+            "overall": {
+              "mae": 2.184,
+              "rmse": 3.0233,
+              "mape": 10.6584
+            },
+            "by_horizon": {
+              "5m": {
+                "mae": 1.83,
+                "rmse": 2.4162,
+                "mape": 8.9815
+              },
+              "10m": {
+                "mae": 2.2715,
+                "rmse": 3.1232,
+                "mape": 11.1135
+              },
+              "15m": {
+                "mae": 2.4505,
+                "rmse": 3.4394,
+                "mape": 11.8801
+              }
+            }
+          }
+        }
+      },
+      "train_time_sec": 0.075,
+      "reused_checkpoint": true,
+      "details": {
+        "num_nodes": 16,
+        "in_features": 9,
+        "horizon": 3,
+        "node_emb_dim": 8,
+        "hidden_dim": 32,
+        "num_blocks": 1,
+        "spatial_hops": 2,
+        "kernel_size": 3,
+        "dropout": 0.1,
+        "adj_mode": "road",
+        "best_epoch": 30,
+        "epochs_run": 30,
+        "max_epochs": 30,
+        "seed": 42,
+        "best_val_mae": 2.2519,
+        "param_count": 21891
+      }
+    },
+    "identity": {
+      "metrics": {
+        "overall": {
+          "mae": 2.2471,
+          "rmse": 3.1378,
+          "mape": 9.6159
+        },
+        "by_horizon": {
+          "5m": {
+            "mae": 1.8635,
+            "rmse": 2.4813,
+            "mape": 8.0822
+          },
+          "10m": {
+            "mae": 2.3437,
+            "rmse": 3.2466,
+            "mape": 10.0312
+          },
+          "15m": {
+            "mae": 2.5342,
+            "rmse": 3.5834,
+            "mape": 10.7343
+          }
+        },
+        "regimes": {
+          "peak": {
+            "samples": 153,
+            "overall": {
+              "mae": 2.502,
+              "rmse": 3.5653,
+              "mape": 4.9641
+            },
+            "by_horizon": {
+              "5m": {
+                "mae": 1.9936,
+                "rmse": 2.7256,
+                "mape": 3.9791
+              },
+              "10m": {
+                "mae": 2.6312,
+                "rmse": 3.7029,
+                "mape": 5.2125
+              },
+              "15m": {
+                "mae": 2.8812,
+                "rmse": 4.1224,
+                "mape": 5.7007
+              }
+            }
+          },
+          "offpeak": {
+            "samples": 690,
+            "overall": {
+              "mae": 2.1906,
+              "rmse": 3.0349,
+              "mape": 10.6474
+            },
+            "by_horizon": {
+              "5m": {
+                "mae": 1.8347,
+                "rmse": 2.4238,
+                "mape": 8.992
+              },
+              "10m": {
+                "mae": 2.2799,
+                "rmse": 3.1364,
+                "mape": 11.0997
+              },
+              "15m": {
+                "mae": 2.4572,
+                "rmse": 3.4525,
+                "mape": 11.8505
+              }
+            }
+          }
+        }
+      },
+      "train_time_sec": 247.709,
+      "reused_checkpoint": false,
+      "details": {
+        "num_nodes": 16,
+        "in_features": 9,
+        "horizon": 3,
+        "node_emb_dim": 8,
+        "hidden_dim": 32,
+        "num_blocks": 1,
+        "spatial_hops": 2,
+        "kernel_size": 3,
+        "dropout": 0.1,
+        "adj_mode": "identity",
+        "best_epoch": 19,
+        "epochs_run": 26,
+        "max_epochs": 30,
+        "seed": 42,
+        "best_val_mae": 2.277,
+        "param_count": 21891
+      }
+    }
+  },
+  "paired_bootstrap_mae_diff": {
+    "overall": {
+      "overall": {
+        "mae_identity": 2.2471,
+        "mae_road": 2.2252,
+        "delta_mae": 0.0219,
+        "pct_improvement": 0.97,
+        "ci95_low": 0.0103,
+        "ci95_high": 0.034,
+        "p_value_one_sided": 0.0,
+        "significant_95": true,
+        "n_timestamps": 843,
+        "block_size": 6,
+        "n_boot": 2000
+      },
+      "by_horizon": {
+        "5m": {
+          "mae_identity": 1.8635,
+          "mae_road": 1.8516,
+          "delta_mae": 0.0119,
+          "pct_improvement": 0.64,
+          "ci95_low": 0.0057,
+          "ci95_high": 0.0182,
+          "p_value_one_sided": 0.0,
+          "significant_95": true,
+          "n_timestamps": 843,
+          "block_size": 6,
+          "n_boot": 2000
+        },
+        "10m": {
+          "mae_identity": 2.3437,
+          "mae_road": 2.3172,
+          "delta_mae": 0.0265,
+          "pct_improvement": 1.13,
+          "ci95_low": 0.0134,
+          "ci95_high": 0.0403,
+          "p_value_one_sided": 0.0,
+          "significant_95": true,
+          "n_timestamps": 843,
+          "block_size": 6,
+          "n_boot": 2000
+        },
+        "15m": {
+          "mae_identity": 2.5342,
+          "mae_road": 2.5068,
+          "delta_mae": 0.0273,
+          "pct_improvement": 1.08,
+          "ci95_low": 0.0089,
+          "ci95_high": 0.0451,
+          "p_value_one_sided": 0.0015,
+          "significant_95": true,
+          "n_timestamps": 843,
+          "block_size": 6,
+          "n_boot": 2000
+        }
+      }
+    },
+    "peak": {
+      "overall": {
+        "mae_identity": 2.502,
+        "mae_road": 2.4111,
+        "delta_mae": 0.0909,
+        "pct_improvement": 3.63,
+        "ci95_low": 0.0555,
+        "ci95_high": 0.1256,
+        "p_value_one_sided": 0.0,
+        "significant_95": true,
+        "n_timestamps": 153,
+        "block_size": 6,
+        "n_boot": 2000
+      },
+      "by_horizon": {
+        "5m": {
+          "mae_identity": 1.9936,
+          "mae_road": 1.9491,
+          "delta_mae": 0.0444,
+          "pct_improvement": 2.23,
+          "ci95_low": 0.0283,
+          "ci95_high": 0.0624,
+          "p_value_one_sided": 0.0,
+          "significant_95": true,
+          "n_timestamps": 153,
+          "block_size": 6,
+          "n_boot": 2000
+        },
+        "10m": {
+          "mae_identity": 2.6312,
+          "mae_road": 2.523,
+          "delta_mae": 0.1082,
+          "pct_improvement": 4.11,
+          "ci95_low": 0.0621,
+          "ci95_high": 0.151,
+          "p_value_one_sided": 0.0,
+          "significant_95": true,
+          "n_timestamps": 153,
+          "block_size": 6,
+          "n_boot": 2000
+        },
+        "15m": {
+          "mae_identity": 2.8812,
+          "mae_road": 2.7611,
+          "delta_mae": 0.1201,
+          "pct_improvement": 4.17,
+          "ci95_low": 0.0672,
+          "ci95_high": 0.1723,
+          "p_value_one_sided": 0.0,
+          "significant_95": true,
+          "n_timestamps": 153,
+          "block_size": 6,
+          "n_boot": 2000
+        }
+      }
+    },
+    "offpeak": {
+      "overall": {
+        "mae_identity": 2.1906,
+        "mae_road": 2.184,
+        "delta_mae": 0.0066,
+        "pct_improvement": 0.3,
+        "ci95_low": -0.0039,
+        "ci95_high": 0.0165,
+        "p_value_one_sided": 0.1045,
+        "significant_95": false,
+        "n_timestamps": 690,
+        "block_size": 6,
+        "n_boot": 2000
+      },
+      "by_horizon": {
+        "5m": {
+          "mae_identity": 1.8347,
+          "mae_road": 1.83,
+          "delta_mae": 0.0047,
+          "pct_improvement": 0.25,
+          "ci95_low": -0.0013,
+          "ci95_high": 0.0107,
+          "p_value_one_sided": 0.059,
+          "significant_95": false,
+          "n_timestamps": 690,
+          "block_size": 6,
+          "n_boot": 2000
+        },
+        "10m": {
+          "mae_identity": 2.2799,
+          "mae_road": 2.2715,
+          "delta_mae": 0.0084,
+          "pct_improvement": 0.37,
+          "ci95_low": -0.0033,
+          "ci95_high": 0.0197,
+          "p_value_one_sided": 0.083,
+          "significant_95": false,
+          "n_timestamps": 690,
+          "block_size": 6,
+          "n_boot": 2000
+        },
+        "15m": {
+          "mae_identity": 2.4572,
+          "mae_road": 2.4505,
+          "delta_mae": 0.0068,
+          "pct_improvement": 0.28,
+          "ci95_low": -0.0101,
+          "ci95_high": 0.0225,
+          "p_value_one_sided": 0.205,
+          "significant_95": false,
+          "n_timestamps": 690,
+          "block_size": 6,
+          "n_boot": 2000
+        }
+      }
+    }
+  },
+  "peak_vs_offpeak_delta_gap": 0.0843,
+  "charts": [
+    "forecasting/results/spatial_ablation_peak_vs_offpeak.png",
+    "forecasting/results/benchmark_horizon_comparison.png",
+    "forecasting/results/nagpur_forecast_sample_trace.png"
+  ]
+}
