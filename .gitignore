@@ -25,9 +25,10 @@ forecasting/.venv/
 forecasting/.pytest_cache/
 forecasting/.ruff_cache/
 forecasting/results/test_predictions.npz
-forecasting/results/checkpoints/xgboost_baseline.zip
-forecasting/results/checkpoints/stgnn_identity.pt
-forecasting/results/checkpoints/temporal_gru.pt
+forecasting/results/checkpoints/xgboost_baseline*.zip
+forecasting/results/checkpoints/stgnn_road_s*.pt
+forecasting/results/checkpoints/stgnn_identity*.pt
+forecasting/results/checkpoints/temporal_gru*.pt
 .pytest_cache/
 **/__pycache__/
 *.pyc

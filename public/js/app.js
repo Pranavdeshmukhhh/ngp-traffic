@@ -292,6 +292,11 @@
   function renderForecastMarkers(data) {
     forecastLayerGroup.clearLayers();
     const provLabel = data.is_live_data ? 'Live Parquet ckpt' : 'Synthetic ckpt';
+    const regimeLabel = data.regime === 'peak' ? 'Peak' : 'Off-Peak';
+    const covPct = Math.round((Number(data.nominal_coverage) || 0.9) * 100);
+    const halfWidth = Number.isFinite(Number(data.interval_half_width_pct))
+      ? Number(data.interval_half_width_pct)
+      : Number(data.uncertainty_mae_pct);
     const modeNote =
       data.input_mode === 'live_snapshot'
         ? data.bootstrap_seeded
@@ -318,7 +323,7 @@
       marker.bindPopup(() =>
         NGP_RENDER.buildPopupEl(`${node.name} (+${data.horizon_min} min Forecast)`, [
           `Predicted: ${node.predicted_congestion_pct}% (${deltaSign}% vs now ${node.current_congestion_pct}%)`,
-          `Band (±MAE): ${node.lower_pct}% – ${node.upper_pct}% · Confidence: ${node.confidence}`,
+          `${covPct}% PI [${node.lower_pct}%, ${node.upper_pct}%] · ${regimeLabel} · Confidence: ${node.confidence}`,
           `${data.model} (${provLabel}, ${modeNote}) · ${data.inference_latency_ms} ms`
         ])
       );
@@ -326,7 +331,7 @@
     }
 
     forecastMetaEl.classList.remove('error');
-    forecastMetaEl.textContent = `${provLabel} · ±${data.uncertainty_mae_pct}% · ${data.inference_latency_ms} ms`;
+    forecastMetaEl.textContent = `${provLabel} · ${covPct}% PI ±${halfWidth}% (${regimeLabel}) · ${data.inference_latency_ms} ms`;
   }
 
   /** @param {5 | 10 | 15} horizon */

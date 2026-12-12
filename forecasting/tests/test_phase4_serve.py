@@ -21,7 +21,22 @@ def _write_test_checkpoint(tmp_path: Path) -> Path:
         mean=np.array([30.0, 0.7, 0.2], dtype=np.float64),
         std=np.array([15.0, 0.2, 1.0], dtype=np.float64),
     )
-    return save_torch_checkpoint(model, scaler, graph.node_ids, tmp_path / "stgnn_road.pt")
+    conformal = {
+        "method": "mondrian_split_conformal_90",
+        "alpha": 0.10,
+        "nominal_coverage": 0.90,
+        "quantiles": {
+            "peak": {"5m": 4.4, "10m": 5.8, "15m": 6.6},
+            "off_peak": {"5m": 3.5, "10m": 4.5, "15m": 5.0},
+        },
+    }
+    return save_torch_checkpoint(
+        model,
+        scaler,
+        graph.node_ids,
+        tmp_path / "stgnn_road.pt",
+        extra_meta={"conformal": conformal},
+    )
 
 
 def test_health_and_forecast_endpoints_all_horizons(tmp_path: Path) -> None:
@@ -137,3 +152,88 @@ def test_missing_checkpoint_returns_degraded_health_and_503_forecast(tmp_path: P
 
         f = client.post("/api/forecast?horizon=15")
         assert f.status_code == 503
+
+
+def test_mondrian_conformal_regime_switching_peak_vs_offpeak(tmp_path: Path) -> None:
+    ckpt = _write_test_checkpoint(tmp_path)
+    app = create_app(checkpoint_path=ckpt, benchmark_json_path=tmp_path / "missing_bench.json")
+
+    with TestClient(app) as client:
+        # 2026-01-22 (Thursday) 04:30 UTC == 10:00 IST (weekday morning peak 08:30-11:30)
+        r_peak = client.post(
+            "/api/forecast?horizon=15",
+            json={"timestamp": "2026-01-22T04:30:00Z"},
+        )
+        assert r_peak.status_code == 200
+        bp = r_peak.json()
+        assert bp["regime"] == "peak"
+        assert bp["calibration_method"] == "mondrian_split_conformal_90"
+        assert bp["nominal_coverage"] == 0.9
+        assert bp["interval_half_width_pct"] == 6.6
+
+        # 2026-01-22 20:30 UTC == 2026-01-23 02:00 IST (overnight off-peak)
+        r_off = client.post(
+            "/api/forecast?horizon=15",
+            json={"timestamp": "2026-01-22T20:30:00Z"},
+        )
+        assert r_off.status_code == 200
+        bo = r_off.json()
+        assert bo["regime"] == "off_peak"
+        assert bo["interval_half_width_pct"] == 5.0
+        assert bp["interval_half_width_pct"] > bo["interval_half_width_pct"]
+
+        # Verify node interval clamping matches the Mondrian half-width
+        node = bp["nodes"][0]
+        expected_lo = round(max(0.0, node["predicted_congestion_pct"] - 6.6), 1)
+        expected_hi = round(min(100.0, node["predicted_congestion_pct"] + 6.6), 1)
+        assert node["lower_pct"] == expected_lo
+        assert node["upper_pct"] == expected_hi
+
+
+def test_prometheus_metrics_endpoint_tracks_requests_latency_ring_and_staleness(
+    tmp_path: Path,
+) -> None:
+    ckpt = _write_test_checkpoint(tmp_path)
+    app = create_app(checkpoint_path=ckpt, benchmark_json_path=tmp_path / "missing_bench.json")
+    graph = build_nagpur_graph(k=3)
+
+    with TestClient(app) as client:
+        # 4 of 16 junctions stale -> stale_input_ratio == 0.25
+        snap = {
+            "cityId": "nagpur",
+            "updatedAt": "2026-01-22T04:30:00Z",
+            "staleSources": [],
+            "feedHealth": {"status": "degraded", "incidentsStale": False},
+            "weather": {"precipitation": 0.0, "temperatureC": 27.0},
+            "incidents": [],
+            "junctions": [
+                {
+                    "id": n["id"],
+                    "name": n["name"],
+                    "lat": n["lat"],
+                    "lng": n["lng"],
+                    "currentSpeed": 30.0,
+                    "freeFlowSpeed": 50.0,
+                    "congestionPct": 40.0,
+                    "stale": idx < 4,
+                }
+                for idx, n in enumerate(graph.nodes)
+            ],
+        }
+        assert client.post("/api/forecast?horizon=15", json={"snapshot": snap}).status_code == 200
+        assert client.post("/api/forecast?horizon=99").status_code == 422
+        assert client.post("/api/forecast?horizon=15&city=pune").status_code == 501
+
+        m_resp = client.get("/metrics")
+        assert m_resp.status_code == 200
+        assert m_resp.headers["content-type"].startswith("text/plain; version=0.0.4")
+        body = m_resp.text
+
+        assert 'forecast_requests_total{horizon="15",city="nagpur",status="200"} 1' in body
+        assert 'forecast_requests_total{horizon="invalid",city="nagpur",status="422"} 1' in body
+        assert 'forecast_requests_total{horizon="15",city="unsupported",status="501"} 1' in body
+        assert "forecast_inference_latency_ms_last " in body
+        assert "forecast_inference_latency_ms_avg " in body
+        assert "forecast_ring_buffer_depth 1" in body
+        assert "forecast_bootstrap_seeded_total 1" in body
+        assert "forecast_stale_input_ratio 0.2500" in body

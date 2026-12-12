@@ -79,7 +79,7 @@ class STBlock(nn.Module):
 
 
 class NagpurSTGNN(nn.Module):
-    """Spatio-Temporal GNN (Causal 1D-Conv + 2-hop Gated GCN + GRU + residual head)."""
+    """Spatio-Temporal GNN (Causal 1D-Conv + 2-hop Gated GCN + 64-dim GRU + residual head)."""
 
     def __init__(
         self,
@@ -90,6 +90,7 @@ class NagpurSTGNN(nn.Module):
         horizon: int = HORIZON_STEPS,
         node_emb_dim: int = 8,
         hidden_dim: int = 32,
+        gru_hidden_dim: int = 64,
         num_blocks: int = 1,
         spatial_hops: int = 2,
         kernel_size: int = 3,
@@ -106,6 +107,7 @@ class NagpurSTGNN(nn.Module):
         self.horizon = horizon
         self.node_emb_dim = node_emb_dim
         self.hidden_dim = hidden_dim
+        self.gru_hidden_dim = gru_hidden_dim
         self.num_blocks = num_blocks
         self.spatial_hops = spatial_hops
         self.kernel_size = kernel_size
@@ -126,12 +128,13 @@ class NagpurSTGNN(nn.Module):
                 for _ in range(num_blocks)
             ]
         )
-        self.gru = nn.GRU(hidden_dim, hidden_dim, num_layers=1, batch_first=True)
+        self.gru = nn.GRU(hidden_dim, gru_hidden_dim, num_layers=1, batch_first=True)
+        fused_dim = gru_hidden_dim + hidden_dim
         self.head = nn.Sequential(
             nn.Dropout(dropout),
-            nn.Linear(hidden_dim * 2, hidden_dim),
+            nn.Linear(fused_dim, gru_hidden_dim),
             nn.GELU(),
-            nn.Linear(hidden_dim, horizon),
+            nn.Linear(gru_hidden_dim, horizon),
         )
 
     def config_dict(self) -> dict[str, Any]:
@@ -141,6 +144,7 @@ class NagpurSTGNN(nn.Module):
             "horizon": self.horizon,
             "node_emb_dim": self.node_emb_dim,
             "hidden_dim": self.hidden_dim,
+            "gru_hidden_dim": self.gru_hidden_dim,
             "num_blocks": self.num_blocks,
             "spatial_hops": self.spatial_hops,
             "kernel_size": self.kernel_size,
@@ -161,13 +165,13 @@ class NagpurSTGNN(nn.Module):
         for block in self.blocks:
             h = block(h, adj)
 
-        # Temporal GRU aggregation over refined spatio-temporal node sequences
+        # Temporal GRU aggregation (64-dim capacity parity with TemporalGRUBaseline)
         h_seq = h.permute(0, 2, 1, 3).reshape(bsz * num_nodes, lookback, self.hidden_dim)
         gru_out, _ = self.gru(h_seq)
-        last_gru = gru_out[:, -1, :].reshape(bsz, num_nodes, self.hidden_dim)
-        last_st = h[:, -1, :, :]  # (B, N, C)
+        last_gru = gru_out[:, -1, :].reshape(bsz, num_nodes, self.gru_hidden_dim)
+        last_st = h[:, -1, :, :]  # (B, N, hidden_dim)
 
-        fused = torch.cat([last_gru, last_st], dim=-1)  # (B, N, 2C)
+        fused = torch.cat([last_gru, last_st], dim=-1)  # (B, N, gru_hidden_dim + hidden_dim)
         delta = self.head(fused).permute(0, 2, 1)  # (B, H, N)
         anchor = x[:, -1:, :, TARGET_FEATURE_INDEX]
         return anchor + delta

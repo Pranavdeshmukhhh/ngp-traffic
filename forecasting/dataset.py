@@ -5,6 +5,7 @@ from __future__ import annotations
 import math
 import random
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -54,16 +55,26 @@ def set_global_seed(seed: int = 42) -> None:
         pass
 
 
+def is_peak_timestamp_ist(dt_utc: datetime) -> bool:
+    """Single-timestamp check for Nagpur weekday peak hours in IST (08:30-11:30, 17:30-21:00)."""
+    dt = dt_utc.replace(tzinfo=UTC) if dt_utc.tzinfo is None else dt_utc
+    ist = dt.astimezone(IST_TZ)
+    if ist.weekday() >= 5:
+        return False
+    hour_float = ist.hour + ist.minute / 60.0
+    return (8.5 <= hour_float < 11.5) or (17.5 <= hour_float < 21.0)
+
+
 def is_peak_hour_ist(timestamps: pd.DatetimeIndex) -> np.ndarray:
-    """Boolean mask for Nagpur weekday peak hours in IST (08:00-11:00, 17:00-20:30)."""
+    """Boolean mask for Nagpur weekday peak hours in IST (08:30-11:30, 17:30-21:00)."""
     ts = pd.DatetimeIndex(timestamps)
     if ts.tz is None:
         ts = ts.tz_localize("UTC")
     ist = ts.tz_convert(IST_TZ)
     hour_float = ist.hour + ist.minute / 60.0
     is_weekday = ist.dayofweek < 5
-    morning = (hour_float >= 8.0) & (hour_float < 11.0)
-    evening = (hour_float >= 17.0) & (hour_float < 20.5)
+    morning = (hour_float >= 8.5) & (hour_float < 11.5)
+    evening = (hour_float >= 17.5) & (hour_float < 21.0)
     return np.asarray(is_weekday & (morning | evening), dtype=bool)
 
 

@@ -175,11 +175,16 @@ interface NgpForecastResponse {
   is_live_data: boolean;
   data_source: string;
   input_mode: 'live_snapshot' | 'explicit_window' | 'demo_window';
+  regime?: 'peak' | 'off_peak';
+  calibration_method?: string;
+  nominal_coverage?: number;
+  interval_half_width_pct?: number;
   history_steps_observed: number;
   bootstrap_seeded: boolean;
   live_junctions_present: number;
   inference_latency_ms: number;
   uncertainty_mae_pct: number;
+  mae_band_pct?: number;
   nodes: NgpForecastNode[];
 }
 
